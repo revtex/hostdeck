@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - A connection's or folder's key row says which key a login will use when it sets none: its first choice reads **Folder’s key**, **Profile’s key** or **Default keys** in place of "None", and a line under it names the file.
@@ -95,3 +97,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arrow keys move through a sidebar row's right-click menu.
 - Folder names in the sidebar line up with their icons.
 - A PuTTY key with a passphrase asks for it when logging in, instead of being skipped.
+
+[Unreleased]: https://github.com/revtex/hostdeck/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/revtex/hostdeck/releases/tag/v0.1.0
