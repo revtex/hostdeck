@@ -1,0 +1,15 @@
+[package]
+name = "hostdeck-vnc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hostdeck-core.workspace = true
+hostdeck-session.workspace = true
+tokio.workspace = true
+vnc-rs.workspace = true
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 //! The settings rows only some protocols use (the serial line, the Kubernetes pod, FTP's
-//! encryption), which settings each protocol uses, and the serial port picker. Like the other
+//! encryption, the remote desktop's display), which settings each protocol uses, and the serial port picker. Like the other
 //! rows, an empty row or "Folder's Setting" inherits.
 
 use adw::prelude::*;
@@ -10,6 +10,7 @@ use hostdeck_core::model::{Protocol, Settings};
 use hostdeck_core::term_plan::{self, FLOW_CHOICES};
 
 use crate::form::{combo, entry, group, text};
+use crate::settings_form::{choice_row, chosen};
 
 const INHERIT: &str = "Folder\u{2019}s Setting";
 
@@ -21,6 +22,8 @@ pub struct ProtocolRows {
     kube_context: adw::EntryRow,
     container: adw::EntryRow,
     ftp_security: adw::ComboRow,
+    scale_to_window: adw::ComboRow,
+    view_only: adw::ComboRow,
 }
 
 impl ProtocolRows {
@@ -36,11 +39,13 @@ impl ProtocolRows {
             kube_context: entry("Context (from your kubeconfig)", s.kube_context.as_deref()),
             container: entry("Container in the Pod", s.container.as_deref()),
             ftp_security: word_row("Encryption", (&SECURITY_CHOICES, s.ftp_security.as_deref())),
+            scale_to_window: choice_row("Scale to the Window (Yes if unset)", s.scale_to_window),
+            view_only: choice_row("View Only (keys and mouse aren\u{2019}t sent)", s.view_only),
         }
     }
 
-    /// The serial, Kubernetes and FTP groups, in that order.
-    pub fn groups(&self) -> [adw::PreferencesGroup; 3] {
+    /// The serial, Kubernetes, FTP and remote desktop groups, in that order.
+    pub fn groups(&self) -> [adw::PreferencesGroup; 4] {
         let serial_rows =
             [self.baud.upcast_ref(), self.serial_format.upcast_ref(), self.flow_control.upcast_ref()];
         let serial = group("Serial Line", "The device goes in Host, such as /dev/ttyUSB0.", &serial_rows);
@@ -48,7 +53,9 @@ impl ProtocolRows {
             [self.namespace.upcast_ref(), self.kube_context.upcast_ref(), self.container.upcast_ref()];
         let pod = group("Kubernetes", "The pod goes in Host.", &pod_rows);
         let ftp = group("FTP", "", &[self.ftp_security.upcast_ref()]);
-        [serial, pod, ftp]
+        let desktop =
+            group("Remote Desktop", "", &[self.scale_to_window.upcast_ref(), self.view_only.upcast_ref()]);
+        [serial, pod, ftp, desktop]
     }
 
     /// Adds these rows' values to `settings`, or says what is wrong.
@@ -66,29 +73,38 @@ impl ProtocolRows {
         if let Some(security) = settings.ftp_security.as_deref() {
             ftp_plan::security(security)?;
         }
+        settings.scale_to_window = chosen(&self.scale_to_window);
+        settings.view_only = chosen(&self.view_only);
         Ok(())
     }
 }
 
 /// The settings form's groups, in order, by the names `uses` knows them by.
-pub const SECTIONS: [&str; 8] =
-    ["address", "login", "connection", "program", "forwarding", "serial", "kubernetes", "ftp"];
+pub const SECTIONS: [&str; 9] =
+    ["address", "login", "connection", "program", "forwarding", "serial", "kubernetes", "ftp", "desktop"];
+
+/// The protocols that use each section, or the "port" or "user" row; other sections are
+/// for every protocol.
+const USED_BY: [(&str, &[Protocol]); 11] = {
+    use Protocol::*;
+    [
+        ("address", &[Ssh, Mosh, Telnet, Serial, Ftp, Docker, Kubernetes, Rdp, Vnc]),
+        ("port", &[Ssh, Mosh, Telnet, Ftp, Rdp, Vnc]),
+        ("user", &[Ssh, Mosh, Ftp, Docker, Rdp]),
+        ("login", &[Ssh, Mosh, Ftp, Docker, Rdp, Vnc]),
+        ("connection", &[Ssh, Mosh, Telnet, Serial, Vnc]),
+        ("program", &[Local, Ssh, Docker, Kubernetes]),
+        ("forwarding", &[Ssh]),
+        ("serial", &[Serial]),
+        ("kubernetes", &[Kubernetes]),
+        ("ftp", &[Ftp]),
+        ("desktop", &[Rdp, Vnc]),
+    ]
+};
 
 /// Whether `protocol` uses a settings section, or the "port" or "user" row.
 pub fn uses(protocol: Protocol, section: &str) -> bool {
-    use Protocol::*;
-    match section {
-        "address" => protocol != Local,
-        "port" => matches!(protocol, Ssh | Mosh | Telnet | Ftp | Rdp | Vnc),
-        "user" | "login" => matches!(protocol, Ssh | Mosh | Ftp | Docker | Rdp | Vnc),
-        "connection" => matches!(protocol, Ssh | Mosh | Telnet | Serial),
-        "program" => matches!(protocol, Local | Ssh | Docker | Kubernetes),
-        "forwarding" => protocol == Ssh,
-        "serial" => protocol == Serial,
-        "kubernetes" => protocol == Kubernetes,
-        "ftp" => protocol == Ftp,
-        _ => true,
-    }
+    USED_BY.iter().find(|(name, _)| *name == section).is_none_or(|(_, users)| users.contains(&protocol))
 }
 
 /// What the host row holds for `protocol`.
@@ -175,7 +191,14 @@ mod tests {
         assert!(uses(Protocol::Ftp, "login") && !uses(Protocol::Ftp, "program"));
         assert!(!uses(Protocol::Local, "address") && uses(Protocol::Docker, "user"));
         assert!(
-            SECTIONS.iter().all(|s| uses(Protocol::Ssh, s) || ["serial", "kubernetes", "ftp"].contains(s))
+            uses(Protocol::Vnc, "desktop")
+                && uses(Protocol::Vnc, "connection")
+                && !uses(Protocol::Vnc, "user")
+        );
+        assert!(
+            SECTIONS
+                .iter()
+                .all(|s| uses(Protocol::Ssh, s) || ["serial", "kubernetes", "ftp", "desktop"].contains(s))
         );
     }
 

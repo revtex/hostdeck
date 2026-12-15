@@ -6,6 +6,7 @@ use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::{Connection, Protocol, Settings};
 use hostdeck_core::ssh_plan::{self, Context, SshPlan, Target};
 use hostdeck_core::tree::{FolderPath, Tree};
+use hostdeck_core::vnc_plan::{self, VncPlan};
 use hostdeck_store::Store;
 
 pub struct State {
@@ -30,6 +31,13 @@ pub struct Spec {
     pub protocol: Protocol,
     /// The connection's settings with everything inherited filled in.
     pub settings: Settings,
+}
+
+impl Spec {
+    /// The connection, as plans take it.
+    pub fn target(&self) -> Target<'_> {
+        Target { id: self.id.as_deref(), name: &self.title, settings: &self.settings }
+    }
 }
 
 impl State {
@@ -64,15 +72,16 @@ impl State {
 
     /// What an SSH pane has to do for `spec`, or what is missing.
     pub fn ssh_plan(&self, spec: &Spec) -> Result<SshPlan, String> {
-        let context = Context {
-            tree: &self.tree,
-            profiles: &self.profiles,
-            default_proxy: self.settings.proxy.as_deref(),
-        };
-        ssh_plan::plan(
-            &context,
-            &Target { id: spec.id.as_deref(), name: &spec.title, settings: &spec.settings },
-        )
+        ssh_plan::plan(&self.context(), &spec.target())
+    }
+
+    /// What a VNC pane has to do for `spec`, or what is missing.
+    pub fn vnc_plan(&self, spec: &Spec) -> Result<VncPlan, String> {
+        vnc_plan::plan(&self.context(), &spec.target())
+    }
+
+    fn context(&self) -> Context<'_> {
+        Context { tree: &self.tree, profiles: &self.profiles, default_proxy: self.settings.proxy.as_deref() }
     }
 
     /// The folder a connection is in, or the top.

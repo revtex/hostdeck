@@ -141,12 +141,12 @@ fn profile_row(
     (row, ids)
 }
 
-fn choice_row(title: &str, value: Option<bool>) -> adw::ComboRow {
+pub fn choice_row(title: &str, value: Option<bool>) -> adw::ComboRow {
     let row = combo(title, &CHOICES.map(|(label, _)| label));
     row.set_selected(CHOICES.iter().position(|(_, v)| *v == value).unwrap_or(0) as u32);
     row
 }
 
-fn chosen(row: &adw::ComboRow) -> Option<bool> {
+pub fn chosen(row: &adw::ComboRow) -> Option<bool> {
     CHOICES.get(row.selected() as usize).and_then(|(_, value)| *value)
 }

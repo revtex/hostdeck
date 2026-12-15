@@ -6,7 +6,8 @@ The messages between a running session and the window: output, status lines, que
 
 ## Ownership
 
-- `src/lib.rs`: `Command`, `Event`, `Question`, `Answer`, `Handoff` (a program and environment for the window to run; its `Debug` hides the values), `Session`, `Remote`, `Events` and `pair()`.
+- `src/lib.rs`: `Command`, `Event`, `Question`, `Answer`, `Handoff` (a program and environment for the window to run; its `Debug` hides the values), `Session`, `Remote`, `Events`, `pair()`, and `Stream` (any boxed two-way byte stream, such as an SSH channel).
+- `src/desktop.rs`: desktop sessions: `Update` (size, pixels, copies, JPEG, pointer picture, bell, clipboard) out, `Input` (keysyms, pointer, clipboard) in, and `Framebuffer`, which applies updates with clipping (tested). Pixels are BGRx, 4 bytes.
 - `src/files.rs`: `Entry` and `sort`, `Transfer`, `Progress` (bytes, total, cancel), `copy` (64 KiB chunks) and `save` (writes `NAME.hostdeck-part`, renamed only when complete).
 
 ## Local Contracts

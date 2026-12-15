@@ -2,8 +2,10 @@
 //! A session runs off the main thread; the two sides talk only over channels, so a slow host
 //! never freezes the window. [`pair`] makes both ends.
 
+pub mod desktop;
 pub mod files;
 
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
 /// From the window to the session.
@@ -13,6 +15,8 @@ pub enum Command {
     Input(Vec<u8>),
     /// The terminal's new size in characters.
     Resize { cols: u32, rows: u32 },
+    /// Keys, pointer or clipboard for a desktop session.
+    Desktop(desktop::Input),
     /// The user closed the pane.
     Close,
 }
@@ -26,6 +30,8 @@ pub enum Event {
     Connected,
     /// Bytes for the terminal.
     Output(Vec<u8>),
+    /// A change to a desktop session's screen, pointer or clipboard.
+    Desktop(desktop::Update),
     /// Something only the user can answer. Dropping the sender counts as [`Answer::Cancel`].
     Ask(Question, oneshot::Sender<Answer>),
     /// A secret the user asked to keep worked, so it can be saved now.
@@ -115,6 +121,14 @@ impl Events {
         answer.await.unwrap_or(Answer::Cancel)
     }
 }
+
+/// A two-way byte stream: a TCP connection, or a channel through SSH jump hosts.
+pub trait ByteStream: AsyncRead + AsyncWrite + Unpin + Send + Sync {}
+
+impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> ByteStream for T {}
+
+/// A byte stream of any kind.
+pub type Stream = Box<dyn ByteStream>;
 
 /// Both ends of a new session.
 pub fn pair() -> (Session, Remote) {

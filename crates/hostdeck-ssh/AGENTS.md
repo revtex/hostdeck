@@ -18,6 +18,7 @@ The built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the 
 - `src/files.rs`: `Files` (SFTP: list, make folder, rename, delete recursively, download, upload), using the shared file types and copy loops in `hostdeck_session::files`.
 - `src/forward.rs`: `Forward`, a saved tunnel on its own connection: local and SOCKS listeners, remote `tcpip-forward`, and watching the connection.
 - `src/socks_server.rs`: the SOCKS5 server for dynamic tunnels (CONNECT, no login).
+- `src/stream.rs`: `open_stream`, a byte stream to a host for another protocol (VNC): TCP, through the proxy if any, or a `direct-tcpip` channel from the last of a chain of SSH hosts, which stay open with it.
 - `src/auth.rs`: logging in to one hop: key file or agent keys, then keyboard-interactive, then password; a typed password is saved only after it works.
 - `src/keys.rs`: default key files, certificates beside keys, unlocking keys with a passphrase.
 - `src/shell.rs`: the PTY, X11 and agent forwarding requests, and the shell (or saved command), relaying bytes and resizes until the session ends.

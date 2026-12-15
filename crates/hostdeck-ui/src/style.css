@@ -11,3 +11,9 @@ vte-terminal {
 .pane-root paned > separator {
   background-color: var(--headerbar-shade-color);
 }
+
+/* The card over a remote desktop while it connects or after it ends. */
+.desktop-status {
+  padding: 18px 24px;
+  border-radius: 12px;
+}

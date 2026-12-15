@@ -128,7 +128,7 @@ async fn follow(ui: Weak<Ui>, (id, mut events): (String, mpsc::UnboundedReceiver
                 keyring::save(&ui, Secret { key, label, value: secret })
             }
             Event::Closed(reason) => return ui.tunnels.ended(&ui, (&id, reason)),
-            Event::Status(_) | Event::Output(_) | Event::Handoff(_) => {}
+            Event::Status(_) | Event::Output(_) | Event::Handoff(_) | Event::Desktop(_) => {}
         }
     }
 }

@@ -38,6 +38,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - **Serial** puts the device in Host (`/dev/ttyUSB0`, or a `/dev/serial/by-id/…` name); the button beside it lists the ports found. Speed, line format (`8N1`) and flow control are under Serial Line. To use a port without root, be in the group that owns it (`uucp` on Arch, `dialout` on Debian and Ubuntu).
 - **Mosh** logs in with the built-in SSH, starts `mosh-server` there and hands over to your `mosh-client`. It doesn't go through jump hosts or proxies.
 - **Docker** runs `docker exec` in the container named in Host; **Kubernetes** runs `kubectl exec` in the pod named in Host, with the namespace, context and container under Kubernetes. Both start bash when the container has it, otherwise sh, unless you set a Command.
+- **VNC** shows the remote desktop in a tab, scaled to fit unless you switch Scale to the Window off (the first toolbar button does it for the open tab). Port 0–99 means a display number (5900 and up). Put SSH hosts in Jump Hosts to reach the server encrypted through them; plain VNC is unencrypted. View Only watches without sending keys or mouse, and the keyboard button sends Ctrl+Alt+Delete. The clipboard goes both ways, but only plain ASCII text survives the trip for now.
 - **FTP** opens in the Files page instead of a tab. Encryption is FTPS with explicit TLS unless you choose implicit TLS or none; the server's certificate must be trusted by this computer.
 
 ### Files and tunnels
@@ -63,7 +64,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 
 ## Helper programs
 
-Hostdeck has SSH, SFTP, FTP, Telnet and serial built in, with VNC and RDP to come. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
+Hostdeck has SSH, SFTP, FTP, Telnet, serial and VNC built in, with RDP to come. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
 
 | Program | Needed for | Status |
 | --- | --- | --- |

@@ -14,6 +14,7 @@ hostdeck-secrets.workspace = true
 hostdeck-session.workspace = true
 hostdeck-ssh.workspace = true
 hostdeck-term.workspace = true
+hostdeck-vnc.workspace = true
 adw.workspace = true
 gtk.workspace = true
 vte.workspace = true

@@ -6,15 +6,16 @@ Each component owns the paths listed (folders or files) and may use only the com
 
 | Component | Paths | Owns | Depends on |
 | --- | --- | --- | --- |
-| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial and FTP plans, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
+| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial, FTP and VNC plans, remote-desktop placement and pointer mapping, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
 | `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`) into connections | `hostdeck-core` |
 | `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, credential profiles, app settings, new ids | `hostdeck-core` |
 | `hostdeck-secrets` | `crates/hostdeck-secrets` | passwords and passphrases in the Secret Service keyring (a keyring file in test runs) | `hostdeck-core` |
-| `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, handing over to a local program, closing; the file types and copy loops SFTP and FTP share | nothing |
-| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding, starting `mosh-server` | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, handing over to a local program, closing; desktop sessions (screen updates out, keys, pointer and clipboard in) and the framebuffer updates are drawn into; byte streams; the file types and copy loops SFTP and FTP share | nothing |
+| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding, starting `mosh-server`, byte streams to other hosts through jump hosts (for VNC) | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-term` | `crates/hostdeck-term` | terminals over a byte stream: Telnet (protocol written in-house) and serial ports | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ftp` | `crates/hostdeck-ftp` | the FTP and FTPS file browser's session | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term` |
+| `hostdeck-vnc` | `crates/hostdeck-vnc` | the VNC (RFB) session on a byte stream the caller opens: login, screen updates, input, clipboard | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, the remote desktop view, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc` |
 | `hostdeck-app` | `crates/hostdeck-app` | the binary: command line, starts the UI | `hostdeck-core`, `hostdeck-ui` |
 
 ### Planned components
@@ -89,9 +90,18 @@ These run a local program in the pane's VTE terminal. For Mosh, `hostdeck-ssh` l
 
 An FTP connection has no terminal: opening it shows the Files page, which connects with `hostdeck-ftp` and asks for the password through the same dialogs as SSH. The page holds its source as `RemoteFiles` (SFTP or FTP), so listing, folder actions, transfers and edit-in-place are shared. The FTP control connection is behind a lock, so its operations run one at a time.
 
-### RDP and VNC (later milestones)
+### VNC (now)
 
-Desktop sessions follow the same pattern: the protocol crate runs on the runtime and exchanges only messages with the window. Desktop frames are uploaded as GTK textures, changed rectangles only.
+1. Opening a VNC connection makes a desktop tab (`desktop_pane`) instead of a terminal. Core works out a `VncPlan`: host, port (a number under 100 is a display), keyring entry, view only, scaling, and the jump hosts as an SSH plan for the last of them (the gateway).
+2. The window hands `hostdeck-vnc` a `Connect` function that opens the byte stream: `hostdeck-ssh`'s `open_stream`, a `direct-tcpip` channel from the gateway, or TCP (through the proxy, if any). So `hostdeck-vnc` never knows about SSH, and SSH host-key and login questions come up as usual.
+3. `hostdeck-vnc` runs vnc-rs on the stream. The password is asked through `Event::Ask` only if the server wants one (the window answers with the saved one first); a refused one is asked again on a new stream.
+4. Server events become `Event::Desktop(Update)`: size, pixel rectangles (BGRx), copies, JPEG rectangles, the pointer's picture, bell and clipboard text. The window applies them to a `Framebuffer` (in `hostdeck-session`) and, at most every 15 ms while it changes, shows it as a `gdk::MemoryTexture` in a `gtk::Picture`.
+5. Keys (GDK key values are X keysyms), pointer, wheel and clipboard go back as `Command::Desktop(Input)`; positions are mapped onto the remote screen by core's `desktop::place` and `to_remote`. Every 40 ms the session asks the server for what changed, unless a request is still unanswered (resent after 2 s); one request at a time keeps the server from sending the same rectangles twice.
+6. The tab's widgets hold the pane; closing the tab drops it, which sends `Command::Close`. A desktop tab has no splits.
+
+### RDP (later milestone)
+
+Desktop sessions follow the VNC pattern: the protocol crate runs on the runtime and exchanges only `desktop` messages with the window, which draws them with the same view.
 
 ## Decisions
 
@@ -122,4 +132,7 @@ Desktop sessions follow the same pattern: the protocol crate runs on the runtime
 - **rustls on `ring`, with one allowed deprecation** (approved by the user): rustls 0.23.48 deprecated its ring backend for lacking post-quantum key exchange. The other backend is `aws-lc-rs` (see milestone 3), so `crates/hostdeck-ftp/src/connect.rs` picks ring in one function with `#[allow(deprecated)]`. Revisit if rustls drops ring or ring gains post-quantum support.
 - **Implicit FTPS through suppaftp's `deprecated` feature**: it only unlocks `connect_secure_implicit_with_stream`, which old servers on port 990 still need. suppaftp doesn't ask for encrypted data on that path, so `hostdeck-ftp` sends `PBSZ 0` and `PROT P` itself.
 - **Shared file types in `hostdeck-session`**: `Entry`, `Transfer`, `Progress` and the copy and save loops (64 KiB chunks, `.hostdeck-part` until complete) serve SFTP and FTP alike, so the window has one file page for both.
+- **Package for milestone 6** (approved by the user): `vnc-rs` (MIT/Apache-2.0), the RFB protocol and its decoders (Raw, CopyRect, Tight, ZRLE, TRLE, the pointer and desktop-size extras). It brings 16 small crates (`aes`, `md-5` and friends for the VNC and Apple logins, `parking_lot`, `thiserror` 1, `tokio-stream`), all MIT/Apache-2.0.
+- **VNC encryption through SSH jump hosts, VeNCrypt later**: vnc-rs offers only no login, the VNC password and Apple's login, with no way to add security types, so VeNCrypt would need a fork. Jump hosts reuse the built-in SSH (host keys, logins, keyring) and encrypt as far as the last jump host.
+- **The window draws desktops, the session crate keeps the shapes**: the framebuffer, updates and input live in `hostdeck-session` (no GTK), so RDP can reuse them and they are unit tested; the window only turns them into textures and events. A new texture from the whole framebuffer at most every 15 ms keeps the code simple; uploading changed rectangles only is a later speed-up if large screens need it.
 - **Watch rdw**: GNOME's Rust GTK4 remote-desktop widgets (VNC, RDP on IronRDP, SPICE). They aren't published yet; adopt them if they stabilise. They're also the likely route to SPICE.

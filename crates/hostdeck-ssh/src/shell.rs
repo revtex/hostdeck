@@ -81,6 +81,7 @@ fn drain(remote: &mut Remote) -> Pending {
             Command::Resize { cols, rows } => pending.size = (cols, rows),
             Command::Input(bytes) => pending.input.push(bytes),
             Command::Close => pending.closed = true,
+            Command::Desktop(_) => {}
         }
     }
     pending
@@ -123,6 +124,7 @@ async fn from_window(
     match command {
         Some(Command::Input(bytes)) => channel.data_bytes(bytes).await?,
         Some(Command::Resize { cols, rows }) => channel.window_change(cols, rows, 0, 0).await?,
+        Some(Command::Desktop(_)) => {}
         Some(Command::Close) | None => {
             let _ = channel.close().await;
             return Ok(Some(End::Finished));

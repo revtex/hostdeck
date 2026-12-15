@@ -65,6 +65,7 @@ fn outgoing(telnet: &mut Telnet, command: Option<Command>) -> Option<Vec<u8>> {
     match command {
         Some(Command::Input(bytes)) => Some(telnet.send(&bytes)),
         Some(Command::Resize { cols, rows }) => Some(telnet.resize((cols, rows))),
+        Some(Command::Desktop(_)) => Some(Vec::new()),
         Some(Command::Close) | None => None,
     }
 }

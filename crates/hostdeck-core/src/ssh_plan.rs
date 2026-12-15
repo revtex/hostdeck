@@ -134,7 +134,7 @@ fn secret_for(
 
 /// The jump hosts in `text`: saved SSH connections by name, or `[user@]host[:port]`, separated
 /// by commas. A jump host's own jump setting isn't followed.
-fn jumps(context: &Context, text: &str) -> Result<Vec<Hop>, String> {
+pub(crate) fn jumps(context: &Context, text: &str) -> Result<Vec<Hop>, String> {
     let names = text.split(',').map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("none"));
     names.map(|name| jump(context, name)).collect()
 }

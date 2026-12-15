@@ -84,7 +84,7 @@ fn write_loop(mut port: Box<dyn SerialPort>, (remote, end): (&mut Remote, &End))
                     return end.finish(Some("writing to the device failed (was it unplugged?)".into()));
                 }
             }
-            Command::Resize { .. } => {}
+            Command::Resize { .. } | Command::Desktop(_) => {}
             Command::Close => break,
         }
     }

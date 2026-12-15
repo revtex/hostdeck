@@ -66,8 +66,10 @@ pub fn open(ui: &Rc<Ui>, spec: &Spec) {
         ));
         return;
     }
-    if spec.protocol == Protocol::Ftp {
-        return crate::ftp_open::open(ui, spec);
+    match spec.protocol {
+        Protocol::Ftp => return crate::ftp_open::open(ui, spec),
+        Protocol::Vnc => return crate::desktop_pane::open(ui, spec),
+        _ => {}
     }
     let terminal = ui.new_pane(spec);
     let page = ui.tabs.append(&panes::new_root(&terminal));
@@ -115,10 +117,12 @@ impl PaneHost {
         new.grab_focus();
     }
 
-    /// Closes the focused pane (and its tab, if it was the last one).
+    /// Closes the focused pane (and its tab, if it was the last one); a tab without terminals
+    /// (a remote desktop) closes whole.
     pub fn close_focused(&self, ui: &Rc<Ui>) {
-        if let Some(terminal) = self.focused_terminal() {
-            ui.close_pane(&terminal);
+        match self.focused_terminal() {
+            Some(terminal) => ui.close_pane(&terminal),
+            None => self.view.selected_page().iter().for_each(|page| self.view.close_page(page)),
         }
     }
 }

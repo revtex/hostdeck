@@ -1,7 +1,7 @@
 //! Hostdeck SSH: the built-in SSH client (`russh`). It connects directly, through a proxy or
 //! through jump hosts, checks host keys and logs in. On that connection it runs a terminal
-//! (with X11 and agent forwarding when asked), an SFTP file browser, a saved tunnel, or the
-//! start of a Mosh session. Sessions
+//! (with X11 and agent forwarding when asked), an SFTP file browser, a saved tunnel, the
+//! start of a Mosh session, or a byte stream to another host for VNC. Sessions
 //! talk to the window only through a [`hostdeck_session`] channel pair, and everything runs on
 //! the tokio runtime the caller passes in, never on the window's thread.
 
@@ -19,6 +19,7 @@ mod mosh;
 mod proxy;
 mod shell;
 mod socks_server;
+mod stream;
 mod x11;
 
 use std::sync::Arc;
@@ -30,6 +31,7 @@ pub use error::Failure;
 pub use files::Files;
 pub use forward::Forward;
 pub use link::Link;
+pub use stream::{Route, open_stream};
 
 use incoming::Routes;
 use shell::Shell;

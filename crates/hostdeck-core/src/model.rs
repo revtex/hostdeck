@@ -50,7 +50,7 @@ impl Protocol {
 
     /// Whether this version of Hostdeck can open it yet.
     pub fn is_available(self) -> bool {
-        !matches!(self, Protocol::Rdp | Protocol::Vnc)
+        self != Protocol::Rdp
     }
 
     /// Its place in [`Protocol::ALL`].
@@ -135,6 +135,12 @@ pub struct Settings {
     /// Encryption for FTP: `explicit` (the default), `implicit` or `none`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ftp_security: Option<String>,
+    /// Watch only: keys and pointer aren't sent (VNC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view_only: Option<bool>,
+    /// Scale the remote screen to the tab, rather than show it at its own size (VNC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale_to_window: Option<bool>,
 }
 
 impl Settings {
@@ -161,6 +167,8 @@ impl Settings {
             kube_context: self.kube_context.clone().or_else(|| parent.kube_context.clone()),
             container: self.container.clone().or_else(|| parent.container.clone()),
             ftp_security: self.ftp_security.clone().or_else(|| parent.ftp_security.clone()),
+            view_only: self.view_only.or(parent.view_only),
+            scale_to_window: self.scale_to_window.or(parent.scale_to_window),
         }
     }
 }
@@ -252,7 +260,7 @@ mod tests {
         assert_eq!(Protocol::Local.default_port(), None);
         assert!(Protocol::ALL.iter().enumerate().all(|(i, p)| p.index() == i));
         assert!(Protocol::Local.is_available() && Protocol::Telnet.is_available());
-        assert!(!Protocol::Rdp.is_available());
+        assert!(!Protocol::Rdp.is_available() && Protocol::Vnc.is_available());
     }
 
     #[test]

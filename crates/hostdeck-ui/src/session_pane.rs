@@ -182,6 +182,7 @@ impl Follower {
                 }
                 Event::Handoff(handoff) => return hand_off(&ui, &terminal, handoff),
                 Event::Closed(reason) => return self.closed(reason),
+                Event::Desktop(_) => {}
             }
         }
     }

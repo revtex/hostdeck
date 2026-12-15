@@ -39,3 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker and Kubernetes terminals (`docker exec`, `kubectl exec` with namespace, context and container); a missing program or a failed exec says why and waits for Enter.
 - FTP and FTPS (explicit or implicit TLS) in the Files page, with the same folder actions, transfers and edit-in-place as SFTP.
 - The connection dialog shows only the settings the chosen protocol uses, and names the Host row for it (device, container, pod).
+- VNC desktops in tabs, drawn by Hostdeck itself: scaled to the tab or at full size, keyboard, mouse and wheel, the remote pointer, and the clipboard both ways. Passwords can be saved in the keyring.
+- VNC through SSH jump hosts (encrypted all the way to the last one), or directly or through a proxy.
+- A VNC tab's toolbar switches scaling and sends Ctrl+Alt+Delete. View Only watches without sending keys or mouse.

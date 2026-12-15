@@ -17,6 +17,7 @@ hostdeck-session = { path = "crates/hostdeck-session" }
 hostdeck-ssh = { path = "crates/hostdeck-ssh" }
 hostdeck-store = { path = "crates/hostdeck-store" }
 hostdeck-term = { path = "crates/hostdeck-term" }
+hostdeck-vnc = { path = "crates/hostdeck-vnc" }
 hostdeck-ui = { path = "crates/hostdeck-ui" }
 adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
@@ -42,6 +43,8 @@ serde = { version = "1", features = ["derive"] }
 suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-rustls-ring", "deprecated"] }
 # The system's trusted certificates, for checking FTPS servers.
 rustls-native-certs = "0.8"
+# The VNC (RFB) protocol and its decoders; Hostdeck draws the pictures itself.
+vnc-rs = "0.6.1"
 # Serial ports; libudev is left off, so ports are listed from /dev instead.
 serialport = { version = "4.10.1", default-features = false }
 # SFTP over a russh channel; the optional async-trait feature is left off.

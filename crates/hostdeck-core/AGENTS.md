@@ -8,7 +8,7 @@ The pure logic every other crate shares: names, folders, test-run detection, the
 
 - `src/lib.rs`: module list.
 - `src/naming.rs`: every name the app goes by (`DISPLAY_NAME`, `COMMAND`, `APP_ID`), the home, config and cache folders, `known_hosts()`, `expand_home()`, and `test_dir()`, the one check for a test run (`HOSTDECK_CONFIG_DIR`).
-- `src/model.rs`: `Protocol` (with labels, default ports and which ones open yet), `Settings` (every field optional, including the serial, Kubernetes and FTP ones; `inherit` fills gaps from a folder), `Connection` and `Folder`.
+- `src/model.rs`: `Protocol` (with labels, default ports and which ones open yet), `Settings` (every field optional, including the serial, Kubernetes, FTP and VNC ones; `inherit` fills gaps from a folder), `Connection` and `Folder`.
 - `src/tree.rs`: `Tree`, the folder tree: find, add, move, rename and remove folders and connections, and resolve a connection's inherited settings.
 - `src/tunnel.rs`: `Tunnel` (local, remote or dynamic; listen and target addresses), their parsers, and the saved tunnels across the tree (`all`, `owners`, `put`, `remove`).
 - `src/remote_path.rs`: paths on the server (`join`, `parent`, `name`, `check_name`) and `from_uri` for the folder a shell reports (OSC 7).
@@ -17,6 +17,8 @@ The pure logic every other crate shares: names, folders, test-run detection, the
 - `src/ssh_plan.rs`: `plan()` turns resolved settings into an `SshPlan`: jump hosts, target, proxy, keepalive, reconnect, and each hop's keyring key, X11 and agent forwarding; the keyring key names; `endpoint()`, a login's host, port, user and keyring key (FTP uses it too).
 - `src/term_plan.rs`: `TelnetPlan` and `SerialPlan` (speed, line format such as `8N1`, flow control and its choices) from settings.
 - `src/ftp_plan.rs`: `FtpPlan` (host, port, user, encryption and its choices, keyring key) from settings.
+- `src/vnc_plan.rs`: `VncPlan` (host, port with display numbers, keyring key, view only, scaling) and its route: an SSH plan for the last jump host (the gateway), or the proxy.
+- `src/desktop.rs`: showing a remote desktop: `place` (scaled to fit or actual size, centred), `to_remote` (view point to remote pixel), pointer and wheel button bits, `HeldKeys` (a key is let go as the keysym it went down as) and `CTRL_ALT_DEL`.
 - `src/exec.rs`: the `docker exec` and `kubectl exec` command lines, starting bash when the container has it.
 - `src/mosh.rs`: the `mosh-server` command, parsing its `MOSH CONNECT` line, the `mosh-client` command, and refusing jump hosts and proxies.
 - `src/search.rs`: `search()`: every word must match the name, protocol, address, folder path or tags.
