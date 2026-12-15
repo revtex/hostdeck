@@ -1,5 +1,7 @@
 # Hostdeck
 
+[![checks](https://github.com/revtex/hostdeck/actions/workflows/checks.yml/badge.svg)](https://github.com/revtex/hostdeck/actions/workflows/checks.yml)
+
 A modern, fast, open-source connection manager for Linux. Hostdeck keeps all your servers and devices in one searchable tree, and opens each one in a tab: SSH terminals with a file browser and tunnels beside them, RDP and VNC desktops, Telnet, serial ports, Mosh, local shells, and Docker or Kubernetes containers. It is written in Rust with GTK4 and libadwaita, in the spirit of MobaXterm and Ásbrú Connection Manager.
 
 **Status: nearing 1.0.** Every milestone on the [roadmap](docs/roadmap.md) is built. [docs/features.md](docs/features.md) tracks every feature, including the few still partial and those planned for later.
@@ -13,6 +15,14 @@ From a checkout, for the current user, with no admin rights:
 ```
 
 It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hostdeck to the application menu (under Internet, or Network). Run it again to update; a copy that is running keeps running until you quit it. `./install.sh --uninstall` removes the program, the menu entry and the icon, and leaves your settings and connections. Building needs Rust (stable) and the development packages for GTK 4.18 or newer, libadwaita 1.7 or newer and VTE 0.70 or newer for GTK4 (on Arch and CachyOS: `gtk4 libadwaita vte4`).
+
+Releases appear on the [releases page](https://github.com/revtex/hostdeck/releases) (none yet), as a program built for 64-bit PCs. It runs on distributions at least as new as Debian 13, with GTK4, libadwaita and VTE for GTK4 installed. It unpacks into `~/.local`, with no building:
+
+```sh
+tar -xzf hostdeck-*-x86_64-linux.tar.gz --strip-components=1 -C ~/.local
+```
+
+If Hostdeck doesn't show in the menu afterwards, `~/.local/bin` isn't in your `PATH`. `gh attestation verify FILE --repo revtex/hostdeck` proves that an archive was built from this repository.
 
 ## Use
 
@@ -124,7 +134,7 @@ Hostdeck has SSH, SFTP, FTP, Telnet, serial, VNC and RDP built in. These optiona
 
 ## Development
 
-`scripts/check.sh` runs formatting, the 450-line limit, the 4-star maintainability limits (`scripts/quality.py`), the architecture check, lint, the tests, and the dependency licence and vulnerability checks; each part's commands are in `scripts/checks/`. Before a commit, run `scripts/scan-personal.sh`. Start with [AGENTS.md](AGENTS.md); [docs/architecture.md](docs/architecture.md) explains how the parts fit and why.
+`scripts/check.sh` runs formatting, the 450-line limit, the 4-star maintainability limits (`scripts/quality.py`), the architecture check, lint, the tests, and the dependency licence and vulnerability checks; each part's commands are in `scripts/checks/`. GitHub Actions runs the same checks on every push and pull request; a `v1.2.3` tag builds a draft release ([AGENTS.md](AGENTS.md) has the steps). Before a commit, run `scripts/scan-personal.sh`. Start with [AGENTS.md](AGENTS.md); [docs/architecture.md](docs/architecture.md) explains how the parts fit and why.
 
 ## Licence
 

@@ -38,7 +38,8 @@ import rule_changes_packages as packages
 
 ROOT = architecture.ROOT
 GUARDED_PATHS = ["scripts/*", "scripts/checks/*", ".claude/settings.json", "gradle/wrapper/*",
-                 ".gitea/workflows/*", ".github/workflows/*", ".gitea/requirements/*", ".cargo/*", "*/.cargo/*"]
+                 ".gitea/workflows/*", ".github/workflows/*", ".gitea/requirements/*",
+                 ".github/requirements/*", ".cargo/*", "*/.cargo/*"]
 GUARDED_NAMES = [".npmrc", "eslint.config.*", ".eslintrc*", "tsconfig*.json", ".prettierrc*", "rustfmt.toml",
                  ".rustfmt.toml", "clippy.toml", ".clippy.toml", "ruff.toml", ".ruff.toml", "setup.cfg",
                  ".editorconfig", "Directory.Build.props", "Directory.Build.targets", "global.json",
