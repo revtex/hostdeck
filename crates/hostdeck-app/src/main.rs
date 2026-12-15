@@ -2,8 +2,12 @@
 //! that runs it. Keep this file thin: logic belongs in the library crates.
 
 mod cli;
+#[cfg(test)]
+mod desktop_files;
 
 use std::process::ExitCode;
+
+use hostdeck_core::naming;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -12,10 +16,14 @@ fn main() -> ExitCode {
             println!("{}", cli::usage());
             ExitCode::SUCCESS
         }
+        Ok(cli::Command::Version) => {
+            println!("{} {}", naming::DISPLAY_NAME, env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         Ok(cli::Command::Run) => hostdeck_ui::run(None),
         Ok(cli::Command::Connect(open)) => hostdeck_ui::run(Some(open)),
         Err(e) => {
-            eprintln!("{}: {e}\n\n{}", hostdeck_core::naming::COMMAND, cli::usage());
+            eprintln!("{}: {e}\n\n{}", naming::COMMAND, cli::usage());
             ExitCode::from(2)
         }
     }

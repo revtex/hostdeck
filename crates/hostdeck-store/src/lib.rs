@@ -13,6 +13,7 @@
 //! A shared folder (see `AppSettings::shared_folders`) is a directory elsewhere laid out like
 //! `connections/`, with the folder's own `_folder.toml` at its top.
 
+mod export;
 mod files;
 mod ids;
 pub mod layout;
@@ -28,6 +29,7 @@ use hostdeck_core::model::Connection;
 use hostdeck_core::naming;
 use hostdeck_core::tree::Tree;
 
+pub use export::export_folder;
 pub use ids::new_id;
 
 /// A file that couldn't be written or read, and why.

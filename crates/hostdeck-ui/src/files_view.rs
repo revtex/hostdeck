@@ -61,10 +61,14 @@ const HEADER_BUTTONS: [Button; 3] = [
 const PATH_BUTTONS: [Button; 2] =
     [("go-up-symbolic", "Up One Folder", "files.up"), ("go-home-symbolic", "Home Folder", "files.home")];
 
+fn path_entry() -> gtk::Entry {
+    crate::a11y::named(gtk::Entry::builder().hexpand(true).placeholder_text("Folder").build(), "Folder")
+}
+
 impl FilesView {
     pub fn build() -> FilesView {
         let title = adw::WindowTitle::new("Files", "");
-        let path = gtk::Entry::builder().hexpand(true).placeholder_text("Folder").build();
+        let path = path_entry();
         let follow = follow_button();
         let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
         let stack = pages(&list);

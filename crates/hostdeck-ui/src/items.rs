@@ -1,8 +1,8 @@
 //! What a sidebar row stands for, as a string key (GTK list models hold strings), and the icon
 //! each protocol shows. Plain functions, tested without a display.
 
-use hostdeck_core::model::{Folder, Protocol};
-use hostdeck_core::tree::FolderPath;
+use hostdeck_core::model::{Connection, Folder, Protocol};
+use hostdeck_core::tree::{FolderPath, Tree};
 
 /// Separates the parts of a key; never typed in a name.
 const SEP: char = '\u{1f}';
@@ -32,6 +32,55 @@ impl Item {
             "c" => parts.next().map(|id| Item::Connection(id.to_string())),
             _ => None,
         }
+    }
+}
+
+/// The lists above the folders: favourite connections and the ones opened last. Their rows
+/// have keys of their own, which `Item::from_key` doesn't read, so nothing that acts on folders
+/// and connections acts on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Favourites,
+    Recent,
+}
+
+impl Group {
+    pub const ALL: [Group; 2] = [Group::Favourites, Group::Recent];
+
+    pub fn key(self) -> String {
+        format!("g{SEP}{}", self.title())
+    }
+
+    pub fn from_key(key: &str) -> Option<Group> {
+        Group::ALL.into_iter().find(|group| group.key() == key)
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Favourites => "Favourites",
+            Group::Recent => "Recently Used",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Group::Favourites => "starred-symbolic",
+            Group::Recent => "document-open-recent-symbolic",
+        }
+    }
+
+    /// The keys of the group's connections: favourites by name, recent ones newest first.
+    pub fn child_keys(self, tree: &Tree, recent: &[String]) -> Vec<String> {
+        let ids: Vec<String> = match self {
+            Group::Favourites => {
+                let mut favourites: Vec<&Connection> =
+                    tree.connections().into_iter().map(|(_, c)| c).filter(|c| c.favourite).collect();
+                favourites.sort_by_key(|c| c.name.to_lowercase());
+                favourites.into_iter().map(|c| c.id.clone()).collect()
+            }
+            Group::Recent => recent.iter().filter(|id| tree.find(id).is_some()).cloned().collect(),
+        };
+        ids.into_iter().map(|id| Item::Connection(id).key()).collect()
     }
 }
 
@@ -68,7 +117,6 @@ pub fn protocol_icon(protocol: Protocol) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hostdeck_core::model::Connection;
 
     #[test]
     fn keys_round_trip() {
@@ -92,6 +140,27 @@ mod tests {
         root.connections = vec![c];
         let keys: Vec<_> = child_keys(&root, &[]).iter().filter_map(|k| Item::from_key(k)).collect();
         assert_eq!(keys, vec![Item::Folder(vec!["f".into()]), Item::Connection("1".into())]);
+    }
+
+    #[test]
+    fn groups() {
+        let mut tree = Tree::default();
+        for (name, favourite) in [("b", true), ("A", true), ("c", false)] {
+            let mut c = Connection::new(name, Protocol::Ssh);
+            c.id = name.into();
+            c.favourite = favourite;
+            tree.add_connection(&[], c).unwrap();
+        }
+        let ids = |keys: Vec<String>| keys.iter().filter_map(|k| Item::from_key(k)).collect::<Vec<_>>();
+        let c = |id: &str| Item::Connection(id.into());
+        assert_eq!(ids(Group::Favourites.child_keys(&tree, &[])), [c("A"), c("b")]);
+        let recent = ["c".to_string(), "gone".into(), "A".into()];
+        assert_eq!(ids(Group::Recent.child_keys(&tree, &recent)), [c("c"), c("A")]);
+        assert!(
+            Group::ALL
+                .iter()
+                .all(|g| Group::from_key(&g.key()) == Some(*g) && Item::from_key(&g.key()).is_none())
+        );
     }
 
     #[test]

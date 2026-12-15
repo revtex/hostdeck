@@ -1,6 +1,7 @@
 //! The connection form's automation rows: commands run on this computer before connecting and
-//! after disconnecting, a macro typed once connected, the session log, Wake-on-LAN, the
-//! connection's variables, and its expect rules. Empty rows inherit from the folder.
+//! after disconnecting, a macro typed once connected, the session log, the keep-alive text,
+//! Wake-on-LAN, the connection's variables, and its expect rules. Empty rows inherit from the
+//! folder.
 
 use adw::prelude::*;
 use hostdeck_core::automation::Macro;
@@ -9,11 +10,13 @@ use hostdeck_core::variables;
 use hostdeck_core::wake;
 
 use crate::expect_rows::ExpectRows;
-use crate::form::{combo, entry, group, text};
+use crate::form::{combo, entry, group, parse_seconds, text};
 use crate::settings_form::{choice_row, chosen};
 
 const COMMANDS_NOTE: &str = "Run on this computer by the shell. HOSTDECK_NAME, HOSTDECK_HOST, HOSTDECK_USER and \
-     HOSTDECK_PORT hold the connection\u{2019}s details. Connecting waits for the command before, and stops if it fails.";
+     HOSTDECK_PORT hold the connection\u{2019}s details. Connecting waits for the command before, and stops if it fails. \
+     The keep-alive text is typed whenever the session has been quiet that long, written like a macro\u{2019}s keys \
+     (^@ is a key shells ignore, ^M is Enter).";
 
 const WAKE_NOTE: &str = "Before connecting, a magic packet wakes the computer with this network card, unless it \
      already answers; a direct connection then waits up to a minute for it.";
@@ -28,6 +31,8 @@ pub struct AutomationRows {
     /// The macro id behind each choice of `on_connect`; the first is "none".
     macro_ids: Vec<Option<String>>,
     log: adw::ComboRow,
+    keep_alive: adw::EntryRow,
+    keep_alive_seconds: adw::EntryRow,
     wake_mac: adw::EntryRow,
     wake_broadcast: adw::EntryRow,
     variables: gtk::TextView,
@@ -40,12 +45,18 @@ impl AutomationRows {
         let variables =
             gtk::TextView::builder().monospace(true).height_request(80).top_margin(6).left_margin(6).build();
         variables.buffer().set_text(&variables::to_lines(&s.variables));
+        let variables = crate::a11y::named(variables, "Variables");
         AutomationRows {
             before: entry("Command Before Connecting", s.before_connect.as_deref()),
             after: entry("Command After Disconnecting", s.after_disconnect.as_deref()),
             on_connect,
             macro_ids,
             log: choice_row("Save the Session to a Log File", s.session_log),
+            keep_alive: entry("Keep-alive Text", s.keep_alive_text.as_deref()),
+            keep_alive_seconds: entry(
+                "Keep-alive After Seconds of Quiet (60 if empty, 0 for off)",
+                s.keep_alive_seconds.map(|k| k.to_string()).as_deref(),
+            ),
             wake_mac: entry("MAC Address (such as 00:11:22:aa:bb:cc)", s.wake_mac.as_deref()),
             wake_broadcast: entry(
                 "Broadcast Address (255.255.255.255:9 if empty)",
@@ -63,6 +74,8 @@ impl AutomationRows {
             self.after.upcast_ref(),
             self.on_connect.upcast_ref(),
             self.log.upcast_ref(),
+            self.keep_alive.upcast_ref(),
+            self.keep_alive_seconds.upcast_ref(),
         ];
         let commands = group("Automation", COMMANDS_NOTE, &rows);
         let wake =
@@ -72,11 +85,12 @@ impl AutomationRows {
         [commands, wake, variables, self.expect.group.clone()]
     }
 
-    /// Shows the macro and log rows only for protocols with a terminal.
+    /// Shows the macro, log and keep-alive rows only for protocols with a terminal.
     pub fn show_for(&self, protocol: Protocol) {
         let terminal = crate::protocol_rows::uses(protocol, "terminal");
-        self.on_connect.set_visible(terminal);
-        self.log.set_visible(terminal);
+        let rows = [self.on_connect.upcast_ref::<gtk::Widget>(), self.log.upcast_ref()];
+        let keep_alive = [self.keep_alive.upcast_ref(), self.keep_alive_seconds.upcast_ref()];
+        rows.iter().chain(&keep_alive).for_each(|row| row.set_visible(terminal));
     }
 
     /// Adds these rows' values to `settings`, or says what is wrong.
@@ -86,6 +100,9 @@ impl AutomationRows {
         settings.macro_on_connect =
             self.macro_ids.get(self.on_connect.selected() as usize).cloned().flatten();
         settings.session_log = chosen(&self.log);
+        // As typed: a space can be the whole keep-alive.
+        settings.keep_alive_text = Some(self.keep_alive.text().to_string()).filter(|t| !t.is_empty());
+        settings.keep_alive_seconds = parse_seconds(&self.keep_alive_seconds.text())?;
         self.read_wake(settings)?;
         let buffer = self.variables.buffer();
         settings.variables =

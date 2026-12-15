@@ -148,6 +148,7 @@ struct NameAsk {
 
 fn ask_name(ui: &Rc<Ui>, NameAsk { heading, verb, start, then }: NameAsk) {
     let entry = gtk::Entry::builder().text(start).activates_default(true).build();
+    let entry = crate::a11y::named(entry, heading);
     let dialog = adw::AlertDialog::builder().heading(heading).extra_child(&entry).build();
     dialog.add_responses(&[("cancel", "Cancel"), ("ok", verb)]);
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);

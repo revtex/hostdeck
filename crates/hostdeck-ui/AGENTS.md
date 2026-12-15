@@ -6,7 +6,7 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 
 ## Ownership
 
-- `src/lib.rs`: `run(open)`: the application, the stylesheet, stale edit copies removed at startup, the window on activate, a connection the command line asked for, and this run's edit copies removed at exit.
+- `src/lib.rs`: `run(open)`: the application, the window icon, the stylesheet, stale edit copies removed at startup, the window on activate, a connection the command line asked for, and this run's edit copies removed at exit.
 - `src/remote_open.rs`: `Open` and the `open-connection` app action behind `hostdeck connect NAME [--macro MACRO]`; GApplication passes it to a running copy over D-Bus.
 - `src/style.css`: terminal and pane-separator styles, using libadwaita CSS variables only.
 - `src/ui.rs`: `Ui`, the shared context every callback reaches through a weak reference: state, main widgets, open terminals and what each one runs; `toast`, shown on the Preferences dialog while it is open.
@@ -15,9 +15,10 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - `src/keyring.rs`: saving and forgetting secrets (keyring or vault) from the window, with a toast on failure.
 - `src/vault_ui.rs`: asking for the vault's master password when a saved one is needed (one question for every connection waiting) and for a new master password, twice (tested).
 - `src/keygen_dialog.rs`: Generate SSH Key (main menu): type, comment, passphrase twice, file; the new public key to copy.
-- `src/window.rs`: builds the main window (header bar, quick-connect entry, sidebar pages Connections and Files, and tab area).
-- `src/sidebar.rs`, `src/sidebar_rows.rs`: the connection tree with search, its rows and their right-click menus.
-- `src/items.rs`: the keys sidebar rows and actions use for folders and connections; protocol icons.
+- `src/window.rs`: builds the main window (header bar, quick-connect entry, sidebar pages Connections and Files, the find bar and tab area).
+- `src/focus_areas.rs`: F6 / Ctrl+F6 between the sidebar and the open tab, and F6 and F9 left to programs in terminals and remote desktops. `src/a11y.rs`: `named`, a screen-reader name for a control with no visible label.
+- `src/sidebar.rs`, `src/sidebar_rows.rs`: the connection tree with search, Favourites and Recently Used at the top, its rows (with a screen-reader description of their kind) and their menus (right-click, Shift+F10 or Menu).
+- `src/items.rs`: the keys sidebar rows and actions use for folders, connections and the Favourites and Recently Used groups (tested); protocol icons.
 - `src/tabs.rs`: the tab area, opening a connection in a tab, splitting and closing panes (`PaneHost`), tabs dragged out into windows.
 - `src/panes.rs`: nested `gtk::Paned` splits inside a tab, and every terminal in one.
 - `src/session_start.rs`: what a terminal pane runs for its protocol: an SSH, Mosh, Telnet or serial session, or a local program (the shell or saved command, `docker`, `kubectl`); a missing helper program is a message.
@@ -30,7 +31,8 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - `src/edit_remote.rs`: edit-in-place: download to a private cache folder, open with the desktop's app, upload on each save, clean up.
 - `src/tunnels.rs`: `Tunnels`, which saved tunnels are running and why one stopped. `src/tunnel_manager.rs`: the Tunnels dialog. `src/tunnel_form.rs`: the add and edit dialog.
 - `src/prompts.rs`: the SSH questions as dialogs: trust a host, password or passphrase (with Save in Keyring), keyboard-interactive prompts.
-- `src/terminal.rs`: creating VTE terminals, fonts, colours, copy and paste.
+- `src/terminal.rs`: creating VTE terminals, fonts, colours, copy and paste. `src/terminal_find.rs`: the find bar (Ctrl+Shift+G) over the focused terminal's scrollback. `src/terminal_links.rs`: web and OSC 8 links, opened with Ctrl+click.
+- `src/keep_alive.rs`: the keep-alive text, typed into a session after the set seconds without output; the pane's follower holds its clock, so it stops with the session.
 - `src/typing.rs`: where typed keys go: the pane, every pane of a shared tab (marked with a keyboard), or every terminal; keys kept while a macro is recorded.
 - `src/macros.rs`: recording, naming and playing macros (a pause after each Enter). `src/macro_editor.rs`: Manage Macros (keys in caret notation). `src/clusters.rs`: opening a saved cluster as one shared tab in a grid of panes. `src/cluster_editor.rs`: Manage Clusters. `src/item_list.rs`: the list dialog both managers use. `src/automation_menu.rs`: the main menu's typing, Macros and Clusters entries, rebuilt when they change.
 - `src/launch.rs`: the command and working folder for a local terminal, and how a program ended (tested).
@@ -38,9 +40,9 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - `src/palette.rs`: the command palette (Ctrl+Shift+P): menu commands with their shortcuts, connections, macros, clusters and templates, filtered as typed (`search::words_match`); Up, Down and Enter.
 - `src/templates.rs`: templates: Save as Template, the + menu's New from Template submenu, Manage Templates.
 - `src/import_dialog.rs`: Import Connections…: reads the chosen files, groups them by the tool that wrote them (`hostdeck_import::detect`), adds each tool's tree as a new top-level folder, and shows one summary of what was imported and left out (tested).
-- `src/shared.rs`: shared folders: the Preferences group (add with a folder chooser, remove), Reload Connections, and Stop Sharing in place of deleting a shared folder.
-- `src/commands.rs`: what the actions do: open, duplicate, delete (a shared folder is only stopped sharing), quick connect, SSH config import, forget saved passwords.
-- `src/form.rs` (with `titled`, a group whose description is plain text, not markup), `src/settings_form.rs`, `src/editor.rs`, `src/folder_editor.rs`: the connection and folder dialogs (the connection dialog also edits templates, without a folder). `src/automation_rows.rs`: their Automation, Wake-on-LAN and Variables groups (commands before and after, macro once connected, session log, MAC and broadcast address). `src/expect_rows.rs`: their expect rules editor. `src/protocol_rows.rs`: the serial, Kubernetes, FTP and remote desktop rows (FreeRDP's own window only for RDP), which settings each protocol uses (tested), and the serial port picker.
+- `src/shared.rs`: shared folders: the Preferences group (add with a folder chooser, remove), Reload Connections, and Stop Sharing in place of deleting a shared folder. `src/folder_export.rs`: Export… on a folder, into a directory the user chooses.
+- `src/commands.rs`: what the actions do: open (remembered for Recently Used), duplicate, delete (a shared folder is only stopped sharing), favourite, quick connect, SSH config import, forget saved passwords.
+- `src/form.rs` (with `titled`, a group whose description is plain text, not markup), `src/settings_form.rs`, `src/editor.rs`, `src/folder_editor.rs`: the connection and folder dialogs (the connection dialog also edits templates, without a folder). `src/automation_rows.rs`: their Automation, Wake-on-LAN and Variables groups (commands before and after, macro once connected, session log, keep-alive text, MAC and broadcast address). `src/expect_rows.rs`: their expect rules editor. `src/protocol_rows.rs`: the serial, Kubernetes, FTP and remote desktop rows (FreeRDP's own window only for RDP), which settings each protocol uses (tested), and the serial port picker.
 - `src/prefs.rs`: the Preferences dialog (General; Connections with the default proxy and shared folders). `src/prefs_automation.rs`: its Automation page (global variables, highlighting rules, log folder). `src/prefs_passwords.rs`: its Passwords group: keyring or vault (moving saved passwords across), change the master password, lock the vault. `src/profiles.rs`: the credential profile list and dialog. `src/about.rs`: the About dialog.
 
 ## Local Contracts
@@ -58,11 +60,13 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - A session log never holds an answer given to a `<HIDDEN:…>` question; patterns are checked with `hostdeck_automation::pattern` before they are saved.
 - Something opened from the main menu that needs the keyboard focus takes it after the menu has closed (`clusters::MENU_CLOSING`): the closing menu gives focus back to where it was.
 - A connection's dialog shows only the groups its protocol uses (`protocol_rows::uses`); a folder's shows them all.
+- Every control without a visible label gets a screen-reader name (`a11y::named`, or a tooltip for icon buttons); an AT-SPI listing of the test copy should show none unnamed.
+- A popover menu for a list row is parented outside the list and its scrolled window (`sidebar_rows::show_menu`), or the list takes its arrow keys.
 - A `gio::SimpleActionGroup` is inserted on its widget before the buttons that use it are built; GTK doesn't see a group added later. Lists that update often change rows in place rather than rebuilding.
 
 ## Work Guidance
 
-- Shortcuts for the window use Ctrl+Shift or Ctrl+Alt, which programs in terminals don't need.
+- Shortcuts for the window use Ctrl+Shift or Ctrl+Alt, which programs in terminals don't need. Plain F-keys (F6, F9) step aside when a terminal or remote desktop has the focus (`focus_areas`), with a Ctrl+ form that works everywhere.
 
 ## Verification
 

@@ -166,3 +166,24 @@ fn macros_and_clusters_round_trip_with_ids() {
     assert!(!templates[0].id.is_empty());
     fs::remove_dir_all(&store.dir).unwrap();
 }
+
+#[test]
+fn an_export_is_a_shared_folder_next_to_any_earlier_one() {
+    let (dir, out) = (scratch("export-src"), scratch("export-out"));
+    let store = Store::at(dir);
+    let mut tree = sample();
+    store.save_tree(&mut tree).unwrap();
+    let prod = tree.folder(&["Prod".to_string()]).unwrap().clone();
+    let first = export_folder(&prod, &out).unwrap();
+    let second = export_folder(&prod, &out).unwrap();
+    assert_eq!(
+        (first.file_name().unwrap(), second.file_name().unwrap()),
+        ("prod".as_ref(), "prod-2".as_ref())
+    );
+    // Read back as a shared folder: the same folder, settings and connections.
+    let other = Store::at(scratch("export-back"));
+    let loaded = other.load_tree(&[first.to_string_lossy().into_owned()]);
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    let back = loaded.tree.folder(&["Prod".to_string()]).unwrap();
+    assert_eq!((back.settings.clone(), back.connections.clone()), (prod.settings, prod.connections));
+}

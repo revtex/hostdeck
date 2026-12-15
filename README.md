@@ -2,7 +2,7 @@
 
 A modern, fast, open-source connection manager for Linux. Hostdeck keeps all your servers and devices in one searchable tree, and opens each one in a tab: SSH terminals with a file browser and tunnels beside them, RDP and VNC desktops, Telnet, serial ports, Mosh, local shells, and Docker or Kubernetes containers. It is written in Rust with GTK4 and libadwaita, in the spirit of MobaXterm and Ásbrú Connection Manager.
 
-**Status: early development.** You can organise connections in folders and open local terminals and SSH sessions in tabs and split panes, with a file browser, tunnels and X11 and agent forwarding. The other protocols come in the next milestones. [docs/roadmap.md](docs/roadmap.md) shows the plan, and [docs/features.md](docs/features.md) tracks every feature.
+**Status: nearing 1.0.** Every milestone on the [roadmap](docs/roadmap.md) is built. [docs/features.md](docs/features.md) tracks every feature, including the few still partial and those planned for later.
 
 ## Install
 
@@ -12,7 +12,7 @@ From a checkout, for the current user, with no admin rights:
 ./install.sh
 ```
 
-It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hostdeck to the application menu. Building needs Rust (stable) and the development packages for GTK 4.18 or newer, libadwaita 1.7 or newer and VTE for GTK4 (on Arch and CachyOS: `gtk4 libadwaita vte4`).
+It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hostdeck to the application menu (under Internet, or Network). Run it again to update; a copy that is running keeps running until you quit it. `./install.sh --uninstall` removes the program, the menu entry and the icon, and leaves your settings and connections. Building needs Rust (stable) and the development packages for GTK 4.18 or newer, libadwaita 1.7 or newer and VTE 0.70 or newer for GTK4 (on Arch and CachyOS: `gtk4 libadwaita vte4`).
 
 ## Use
 
@@ -20,6 +20,7 @@ It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hos
 | --- | --- |
 | `hostdeck` | start |
 | `hostdeck connect NAME [--macro MACRO]` | open a saved connection (by name, or `Folder/Name`), in the open window if Hostdeck is running, and type a saved macro once it is up |
+| `hostdeck version` | show the version |
 | `hostdeck help` | list the commands |
 
 Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML file each, with a folder for each sidebar folder. They never hold passwords.
@@ -27,10 +28,18 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 ### Organising
 
 - **Templates**: right-click a connection and choose Save as Template; then + → New from Template starts a new connection with its settings. Manage Templates (in the same submenu) edits and deletes them.
+- **Favourites and Recently Used** show at the top of the sidebar: right-click a connection (or press Shift+F10 on it) and choose Add to Favourites; the last eight connections you opened are listed under Recently Used.
 - **Command palette** (Ctrl+Shift+P): type a few letters of any menu command, connection, macro, cluster or template; Up and Down choose, Enter runs it.
 - **Shared folders** (Preferences → Connections → Shared Folders): add a directory that you share with others through git or a synced folder. It shows as a folder at the top of the sidebar, and its connections are saved back into that directory, in the same layout as `connections/`. Deleting it in the sidebar only stops sharing it here; the files stay. After a `git pull` or a sync, choose Reload Connections in the main menu.
+- **Export…** in a folder's menu writes a copy of the folder, with its subfolders and connections, into a directory you choose, as the same readable files (never passwords). To use it on another computer, add the directory as a shared folder there, or copy it into `~/.config/hostdeck/connections/`.
 - **Import Connections…** (+ menu) takes files from Ásbrú (`~/.config/asbru/asbru.yml` or an export), MobaXterm (an exported `.mxtsessions`, or `MobaXterm.ini`), Remmina (`~/.local/share/remmina/*.remmina`, several at once) and PuTTY (files in `~/.putty/sessions`, or a `.reg` export from Windows). Each tool's connections go into a new folder, with its folders inside. Saved passwords are never imported: save them again when you first connect.
 - **Wake-on-LAN**: put the computer's MAC address in a connection's or folder's Wake-on-LAN group (and a broadcast address such as `192.168.1.255`, if the whole-network default doesn't reach it). Connecting then wakes the computer, unless it already answers, and waits up to a minute for it.
+
+### Terminals
+
+- **Find** (Ctrl+Shift+G, or Find in Terminal in the main menu) searches the focused terminal's scrollback as you type. Enter goes to the next match up, Shift+Enter down; case only counts when you type a capital letter. Escape closes the bar.
+- **Links**: web addresses in the output, and links programs mark themselves (such as `ls --hyperlink`), are underlined under the pointer; Ctrl+click opens them in your browser.
+- **Keep-alive text** (a connection's or folder's Automation group) is typed whenever the session has printed nothing for a while (60 seconds unless you set it), for servers and firewalls that drop quiet sessions. Write it like a macro's keys: `^@` is a key shells ignore, `^M` is Enter.
 
 ### SSH
 
@@ -78,12 +87,19 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 | Ctrl+Shift+L | quick connect |
 | Ctrl+Shift+F | search connections |
 | Ctrl+Shift+P | command palette |
+| Ctrl+Shift+G | find in the terminal |
+| F6 | move between the sidebar and the open tab |
 | F9 | show or hide the sidebar |
+| Shift+F10 or Menu | open the menu of the sidebar row with the keyboard |
 | Ctrl+Alt+R / Ctrl+Alt+D | split the pane right / down |
 | Ctrl+Shift+W | close the pane |
 | Ctrl+Shift+C / Ctrl+Shift+V | copy / paste in a terminal |
 | Ctrl+, | preferences |
 | Ctrl+Shift+Q | quit |
+
+Inside a terminal or a remote desktop, F6 and F9 go to the program (htop and Midnight Commander use them); use Ctrl+F6 and Ctrl+F9 there.
+
+Everything can be done from the keyboard: each action has a menu entry, a shortcut, or both, and the command palette finds any of them. Screen readers such as Orca get a name for every control, and are told whether a sidebar row is a folder or which kind of connection it is.
 
 ## Helper programs
 

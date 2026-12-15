@@ -16,6 +16,7 @@ use crate::session_pane::SessionPanes;
 use crate::sidebar::Sidebar;
 use crate::state::{Spec, State};
 use crate::terminal;
+use crate::terminal_find::TerminalFind;
 use crate::tunnels::Tunnels;
 use crate::typing::Typing;
 
@@ -40,6 +41,7 @@ pub struct Ui {
     pub typing: Typing,
     /// The menus that list macros and clusters.
     pub menus: Menus,
+    pub find: TerminalFind,
     /// Every terminal opened, so settings and colour changes reach them all.
     terminals: RefCell<Vec<glib::WeakRef<vte::Terminal>>>,
     /// What each terminal runs, by its widget name, so a split can run it again.
@@ -59,6 +61,7 @@ pub struct Parts {
     pub files: FilesView,
     pub quick: gtk::Entry,
     pub menus: Menus,
+    pub find: TerminalFind,
 }
 
 impl Ui {
@@ -78,13 +81,13 @@ impl Ui {
             tunnels: Tunnels::default(),
             typing: Typing::default(),
             menus: parts.menus,
+            find: parts.find,
             terminals: RefCell::default(),
             specs: RefCell::default(),
             next_pane: Cell::new(1),
         })
     }
 
-    /// A short message at the bottom of the window.
     /// Shows `message` briefly: on the Preferences dialog while it is open, else on the window.
     pub fn toast(&self, message: &str) {
         let toast = adw::Toast::new(message);
@@ -106,6 +109,9 @@ impl Ui {
     /// A terminal for `spec`, remembered so it can be split and restyled later.
     pub fn new_pane(self: &Rc<Self>, spec: &Spec) -> vte::Terminal {
         let terminal = terminal::new_terminal(&self.state.borrow().settings);
+        // Screen readers tell panes apart by the connection's name.
+        let terminal = crate::a11y::named(terminal, &format!("{} terminal", spec.title));
+        crate::terminal_links::add(self, &terminal);
         let name = format!("pane-{}", self.next_pane.get());
         self.next_pane.set(self.next_pane.get() + 1);
         terminal.set_widget_name(&name);

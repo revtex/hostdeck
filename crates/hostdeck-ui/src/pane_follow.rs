@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 use vte::prelude::*;
 
 use crate::connect_prep::{self, Ready};
+use crate::keep_alive::Quiet;
 use crate::keyring::{self, Saved};
 use crate::local_pty::{self, Program};
 use crate::pane_output::PaneOutput;
@@ -36,6 +37,8 @@ struct Follower {
     following: Following,
     /// The session got as far as a shell.
     connected: bool,
+    /// When it last printed, for the keep-alive text (if the connection has one).
+    quiet: Option<Quiet>,
 }
 
 enum Flow {
@@ -50,8 +53,13 @@ pub fn start(
     terminal: &vte::Terminal,
     (events, following): (mpsc::UnboundedReceiver<Event>, Following),
 ) {
-    let follower =
-        Follower { ui: Rc::downgrade(ui), terminal: terminal.downgrade(), following, connected: false };
+    let follower = Follower {
+        ui: Rc::downgrade(ui),
+        terminal: terminal.downgrade(),
+        following,
+        connected: false,
+        quiet: None,
+    };
     glib::spawn_future_local(follower.follow(events));
 }
 
@@ -92,6 +100,7 @@ impl Follower {
 
     fn connected(&mut self, ui: &Rc<Ui>, terminal: &vte::Terminal) {
         self.connected = true;
+        self.quiet = crate::keep_alive::start(ui, terminal, &self.following.ready.spec.settings);
         crate::files_view::pane_connected(ui, terminal);
         if let Some(id) = self.following.ready.spec.settings.macro_on_connect.as_deref() {
             crate::macros::play_by_id(ui, terminal, id);
@@ -99,6 +108,7 @@ impl Follower {
     }
 
     fn output(&mut self, ui: &Ui, terminal: &vte::Terminal, bytes: &[u8]) {
+        self.quiet.as_ref().inspect(|quiet| quiet.heard());
         let (shown, replies) = self.following.output.take(bytes);
         terminal.feed(&shown);
         for reply in replies {

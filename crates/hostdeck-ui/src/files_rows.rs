@@ -33,12 +33,18 @@ fn icon(entry: &Entry) -> &'static str {
     }
 }
 
-/// Size (files only) and date, as shown under the name.
+/// "Folder" or "Link" (said in words too, for screen readers), the size (files only) and the
+/// date, as shown under the name.
 pub fn describe(entry: &Entry) -> String {
+    let kind = match (entry.dir, entry.link) {
+        (true, _) => Some("Folder".to_string()),
+        (false, true) => Some("Link".to_string()),
+        (false, false) => None,
+    };
     let size = (!entry.dir).then(|| glib::format_size(entry.size).to_string());
     let date = entry.modified.and_then(|t| glib::DateTime::from_unix_local(t.into()).ok());
     let date = date.and_then(|d| d.format("%Y-%m-%d %H:%M").ok()).map(|d| d.to_string());
-    [size, date].into_iter().flatten().collect::<Vec<_>>().join(" \u{00b7} ")
+    [kind, size, date].into_iter().flatten().collect::<Vec<_>>().join(" \u{00b7} ")
 }
 
 fn menu(entry: &Entry) -> gtk::MenuButton {
@@ -49,13 +55,14 @@ fn menu(entry: &Entry) -> gtk::MenuButton {
         item.set_action_and_target_value(Some(action), Some(&entry.name.to_variant()));
         model.append_item(&item);
     }
-    gtk::MenuButton::builder()
+    let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .menu_model(&model)
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .tooltip_text("More")
-        .build()
+        .build();
+    crate::a11y::named(button, &format!("More for {}", entry.name))
 }
 
 #[cfg(test)]
@@ -63,11 +70,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folders_show_no_size() {
+    fn folders_and_links_say_so_and_folders_show_no_size() {
         let entry =
             Entry { name: "a".into(), dir: true, link: false, size: 4096, modified: None, permissions: None };
-        assert_eq!(describe(&entry), "");
+        assert_eq!(describe(&entry), "Folder");
         let file = Entry { dir: false, size: 2000, ..entry };
         assert_eq!(describe(&file), "2.0\u{a0}kB");
+        let link = Entry { link: true, ..file };
+        assert_eq!(describe(&link), "Link \u{b7} 2.0\u{a0}kB");
     }
 }

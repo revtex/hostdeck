@@ -155,6 +155,13 @@ pub struct Settings {
     /// Where the Wake-on-LAN packet goes, `address[:port]`; 255.255.255.255:9 when unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wake_broadcast: Option<String>,
+    /// Keys typed into a terminal session after [`Settings::keep_alive_seconds`] without output,
+    /// for servers that drop quiet sessions; written like a macro's keys (`^@`, `^M`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive_text: Option<String>,
+    /// Seconds without output before the keep-alive text; 60 when unset, 0 turns it off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive_seconds: Option<u32>,
     /// The id of a macro typed once the session is up.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub macro_on_connect: Option<String>,
@@ -220,6 +227,8 @@ impl Settings {
         fill(&mut self.after_disconnect, &p.after_disconnect);
         fill(&mut self.wake_mac, &p.wake_mac);
         fill(&mut self.wake_broadcast, &p.wake_broadcast);
+        fill(&mut self.keep_alive_text, &p.keep_alive_text);
+        fill(&mut self.keep_alive_seconds, &p.keep_alive_seconds);
         fill(&mut self.macro_on_connect, &p.macro_on_connect);
         fill(&mut self.session_log, &p.session_log);
         fill(&mut self.expect, &p.expect);

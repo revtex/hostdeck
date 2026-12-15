@@ -84,9 +84,8 @@ impl ExpectRows {
 }
 
 fn rule_row(rule: &ExpectRule) -> RuleRow {
-    let pattern =
-        gtk::Entry::builder().placeholder_text("Output to match").text(&rule.pattern).hexpand(true).build();
-    let send = gtk::Entry::builder().placeholder_text("Reply").text(&rule.send).hexpand(true).build();
+    let pattern = entry("Output to match", &rule.pattern);
+    let send = entry("Reply", &rule.send);
     let enter = gtk::CheckButton::builder()
         .label("Enter")
         .active(rule.enter)
@@ -111,4 +110,10 @@ fn read_row(row: &RuleRow) -> ExpectRule {
         enter: row.enter.is_active(),
         repeat: row.repeat.is_active(),
     }
+}
+
+/// A text field whose placeholder is also its name for screen readers.
+fn entry(name: &str, text: &str) -> gtk::Entry {
+    let entry = gtk::Entry::builder().placeholder_text(name).text(text).hexpand(true).build();
+    crate::a11y::named(entry, name)
 }

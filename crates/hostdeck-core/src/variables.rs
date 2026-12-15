@@ -106,7 +106,7 @@ fn missing(token: &Token) -> String {
 }
 
 /// The settings that may hold variables.
-fn texts(s: &mut Settings) -> [&mut Option<String>; 14] {
+fn texts(s: &mut Settings) -> [&mut Option<String>; 15] {
     [
         &mut s.host,
         &mut s.user,
@@ -122,6 +122,7 @@ fn texts(s: &mut Settings) -> [&mut Option<String>; 14] {
         &mut s.after_disconnect,
         &mut s.wake_mac,
         &mut s.wake_broadcast,
+        &mut s.keep_alive_text,
     ]
 }
 

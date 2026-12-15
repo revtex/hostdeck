@@ -98,6 +98,7 @@ fn row(ui: &Rc<Ui>, saved: Saved) -> (Saved, adw::ActionRow, gtk::Switch) {
     let row =
         adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&saved.tunnel.describe())).build();
     let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    let switch = crate::a11y::named(switch, &format!("Run {}", saved.tunnel.describe()));
     show_status(ui, (&saved, &row, &switch));
     let (weak, s) = (Rc::downgrade(ui), saved.clone());
     switch.connect_active_notify(move |switch| {

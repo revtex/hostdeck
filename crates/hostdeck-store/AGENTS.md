@@ -10,6 +10,7 @@ The TOML files on disk: the connection tree, credential profiles (`credentials.t
 - `src/layout.rs`: where each folder and connection goes. One `.toml` file per connection, one directory per folder with its name and settings in `_folder.toml`; file names are slugs made unique with `-2`, `-3`. `plan_shared`: a shared folder's files, its `_folder.toml` at its top.
 - `src/load.rs`: reads the tree back, and `mount`s a shared directory as a top-level folder (a missing one, or a clashing name, is reported). A bad file is skipped and reported, never fatal. `is_ours`: whether a file reads as a connection or a folder's settings.
 - `src/files.rs`: atomic writes (temporary file, then rename; unchanged files aren't rewritten), listing `.toml` files, removing empty folders.
+- `src/export.rs`: `export_folder`, a folder written in the shared-folder layout into a new directory (`name`, `name-2`…) in the one chosen.
 - `src/ids.rs`: new random ids from `/dev/urandom`; replaces empty or duplicate connection, tunnel, profile, macro and cluster ids on load.
 - `src/tests.rs`: round-trip tests in scratch folders under the temp directory.
 

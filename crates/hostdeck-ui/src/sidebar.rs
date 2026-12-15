@@ -10,7 +10,7 @@ use gtk::{gio, glib};
 
 use hostdeck_core::search::search;
 
-use crate::items::{Item, child_keys};
+use crate::items::{Group, Item, child_keys};
 use crate::state::State;
 use crate::ui::Ui;
 
@@ -26,6 +26,8 @@ pub struct Sidebar {
     open: RefCell<HashSet<String>>,
     /// Whether the rows are the tree (not search results).
     showing_tree: Cell<bool>,
+    /// The groups (Favourites, Recently Used) the tree showed last; one that appears starts open.
+    groups: RefCell<HashSet<String>>,
     /// The + menu's New from Template submenu, filled by `templates::refresh`.
     pub templates: gio::Menu,
 }
@@ -34,8 +36,11 @@ impl Sidebar {
     /// The widgets; `connect` wires them up once the window's context exists.
     pub fn build() -> Sidebar {
         let search = gtk::SearchEntry::builder().placeholder_text("Search connections").hexpand(true).build();
+        let search = crate::a11y::named(search, "Search connections");
         let list =
             gtk::ListView::builder().single_click_activate(false).css_classes(["navigation-sidebar"]).build();
+        let list = crate::a11y::named(list, "Connections");
+        crate::sidebar_rows::add_menu_key(&list);
         let stack = pages(&list);
         let widget = adw::ToolbarView::new();
         let templates = gio::Menu::new();
@@ -52,6 +57,7 @@ impl Sidebar {
             open: RefCell::default(),
             templates,
             showing_tree: Cell::new(true),
+            groups: RefCell::default(),
         }
     }
 
@@ -95,6 +101,12 @@ impl Sidebar {
         self.stack.set_visible_child_name(page);
     }
 
+    /// Focuses the connection list when it shows, at its selected row; false when it doesn't
+    /// show (the Files page, or no connections).
+    pub fn focus_list(&self) -> bool {
+        self.list.is_drawable() && self.list.grab_focus()
+    }
+
     /// The item of the selected row.
     pub fn selected(&self) -> Option<Item> {
         let selection = self.list.model().and_downcast::<gtk::SingleSelection>()?;
@@ -111,24 +123,34 @@ impl Sidebar {
             .collect()
     }
 
-    /// Opens again the folders that were open; on the first refresh, the top-level ones.
+    /// Opens again the folders that were open; on the first refresh, the top-level ones; and
+    /// groups that weren't there before.
     fn reopen(&self, model: &gtk::TreeListModel, open: &HashSet<String>) {
         let first = self.first.replace(false);
+        let before = self.groups.take();
         let mut i = 0;
         while let Some(row) = model.row(i) {
             let key = row.item().and_downcast::<gtk::StringObject>().map(|s| s.string().to_string());
-            if key.is_some_and(|k| open.contains(&k) || (first && row.depth() == 0)) {
+            let group = key.as_deref().is_some_and(|k| Group::from_key(k).is_some());
+            let new_group = group && key.as_ref().is_some_and(|k| !before.contains(k));
+            if new_group || key.as_ref().is_some_and(|k| open.contains(k) || (first && row.depth() == 0)) {
                 row.set_expanded(true);
+            }
+            if group {
+                self.groups.borrow_mut().extend(key);
             }
             i += 1;
         }
     }
 }
 
-/// The keys of the top rows: the top folder's contents, or the search results.
+/// The keys of the top rows: the groups that have something in them and the top folder's
+/// contents, or the search results.
 fn root_keys(state: &State, query: &str) -> Vec<String> {
     if query.trim().is_empty() {
-        return child_keys(&state.tree.root, &[]);
+        let groups =
+            Group::ALL.into_iter().filter(|g| !g.child_keys(&state.tree, &state.settings.recent).is_empty());
+        return groups.map(Group::key).chain(child_keys(&state.tree.root, &[])).collect();
     }
     search(&state.tree, query).iter().map(|(_, c)| Item::Connection(c.id.clone()).key()).collect()
 }
@@ -146,14 +168,17 @@ fn string_objects(keys: &[String]) -> Vec<gtk::StringObject> {
     keys.iter().map(|k| gtk::StringObject::new(k)).collect()
 }
 
-/// A folder row's contents, as a model GTK can expand; `None` for connections.
+/// A folder's or a group's rows, as a model GTK can expand; `None` for connections.
 fn children(state: &RefCell<State>, object: &glib::Object) -> Option<gio::ListModel> {
     let key = object.downcast_ref::<gtk::StringObject>()?.string();
-    let Item::Folder(path) = Item::from_key(&key)? else { return None };
     let state = state.borrow();
-    let folder = state.tree.folder(&path)?;
+    let keys = match (Group::from_key(&key), Item::from_key(&key)) {
+        (Some(group), _) => group.child_keys(&state.tree, &state.settings.recent),
+        (None, Some(Item::Folder(path))) => child_keys(state.tree.folder(&path)?, &path),
+        _ => return None,
+    };
     let store = gio::ListStore::new::<gtk::StringObject>();
-    store.extend_from_slice(&string_objects(&child_keys(folder, &path)));
+    store.extend_from_slice(&string_objects(&keys));
     Some(store.upcast())
 }
 
@@ -169,8 +194,8 @@ fn activate(ui: &Rc<Ui>, position: u32) {
     let Some(row) = model.and_then(|m| m.row(position)) else { return };
     match item_of(Some(row.clone().upcast())) {
         Some(Item::Connection(id)) => crate::commands::open_saved(ui, &id),
-        Some(Item::Folder(_)) => row.set_expanded(!row.is_expanded()),
-        None => {}
+        // A folder or a group.
+        _ => row.set_expanded(!row.is_expanded()),
     }
 }
 

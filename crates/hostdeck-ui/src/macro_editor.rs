@@ -60,6 +60,7 @@ fn edit(ui: &Rc<Ui>, current: Macro, done: Rc<dyn Fn()>) {
     let keys =
         gtk::TextView::builder().monospace(true).wrap_mode(gtk::WrapMode::Char).height_request(160).build();
     keys.buffer().set_text(&automation::to_caret(&current.keys));
+    let keys = crate::a11y::named(keys, "Keys to type");
     let frame = gtk::Frame::builder().child(&keys).build();
     let page = adw::PreferencesPage::new();
     page.add(&group("Macro", "", &[name.upcast_ref(), pause.upcast_ref()]));

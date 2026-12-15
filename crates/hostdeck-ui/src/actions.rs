@@ -19,7 +19,7 @@ type OnId = fn(&Rc<Ui>, &str);
 type Entry<F> = (&'static str, F);
 
 /// Actions that need nothing but the window.
-const SIMPLE: [Entry<Simple>; 20] = [
+const SIMPLE: [Entry<Simple>; 22] = [
     ("new-local", commands::open_local),
     ("new-connection", |ui| editor::edit(ui, editor::Target::New(commands::target_folder(ui)))),
     ("new-folder", |ui| folder_editor::edit(ui, folder_editor::Target::New(commands::target_folder(ui)))),
@@ -32,6 +32,8 @@ const SIMPLE: [Entry<Simple>; 20] = [
         ui.sidebar.search.grab_focus();
     }),
     ("toggle-sidebar", |ui| ui.split_view.set_show_sidebar(!ui.split_view.shows_sidebar())),
+    ("switch-area", crate::focus_areas::switch),
+    ("find", crate::terminal_find::open),
     ("preferences", crate::prefs::show),
     ("tunnels", crate::tunnel_manager::show),
     ("about", crate::about::show),
@@ -55,7 +57,7 @@ const ON_ID: [Entry<OnId>; 3] = [
 ];
 
 /// Actions on one sidebar item, given as the action's string target.
-const ON_ITEM: [Entry<OnItem>; 8] = [
+const ON_ITEM: [Entry<OnItem>; 10] = [
     ("item-open", open_item),
     ("item-edit", edit_item),
     ("item-duplicate", |ui, item| {
@@ -70,9 +72,19 @@ const ON_ITEM: [Entry<OnItem>; 8] = [
         }
     }),
     ("item-forget-secrets", commands::forget_secrets),
+    ("item-favourite", |ui, item| {
+        if let Item::Connection(id) = item {
+            commands::toggle_favourite(ui, &id);
+        }
+    }),
     ("item-new-connection", |ui, item| {
         if let Item::Folder(path) = item {
             editor::edit(ui, editor::Target::New(path));
+        }
+    }),
+    ("item-export", |ui, item| {
+        if let Item::Folder(path) = item {
+            crate::folder_export::ask(ui, path);
         }
     }),
     ("item-new-folder", |ui, item| {
@@ -83,13 +95,15 @@ const ON_ITEM: [Entry<OnItem>; 8] = [
 ];
 
 /// Keyboard shortcuts. Terminals get Ctrl+Shift and Ctrl+Alt combinations, which programs in
-/// them don't need.
-const ACCELS: [(&str, &str); 11] = [
+/// them don't need; plain F6 and F9 are added in `focus_areas`, outside terminals only.
+const ACCELS: [(&str, &str); 13] = [
     ("win.new-local", "<Control><Shift>t"),
     ("win.new-connection", "<Control><Shift>n"),
     ("win.quick-connect", "<Control><Shift>l"),
     ("win.search", "<Control><Shift>f"),
-    ("win.toggle-sidebar", "F9"),
+    ("win.toggle-sidebar", "<Control>F9"),
+    ("win.switch-area", "<Control>F6"),
+    ("win.find", "<Control><Shift>g"),
     ("win.split-right", "<Control><Alt>r"),
     ("win.split-down", "<Control><Alt>d"),
     ("win.close-pane", "<Control><Shift>w"),

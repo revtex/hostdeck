@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Hostdeck
+GenericName=Connection Manager
+Comment=Connect to servers and devices over SSH, RDP, VNC, Telnet, serial and more
+Exec=hostdeck
+Icon=io.github.revtex.Hostdeck
+StartupWMClass=hostdeck
+Terminal=false
+Categories=Network;RemoteAccess;GTK;
+Keywords=ssh;sftp;rdp;vnc;telnet;serial;mosh;ftp;terminal;remote;
+StartupNotify=true

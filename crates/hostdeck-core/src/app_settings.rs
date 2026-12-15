@@ -91,7 +91,13 @@ pub struct AppSettings {
     /// folder); each shows as a folder at the top of the tree.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shared_folders: Vec<String>,
+    /// The ids of the connections opened last, newest first (at most [`RECENT`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<String>,
 }
+
+/// How many recently used connections are remembered.
+pub const RECENT: usize = 8;
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -106,6 +112,7 @@ impl Default for AppSettings {
             variables: BTreeMap::new(),
             highlights: Vec::new(),
             shared_folders: Vec::new(),
+            recent: Vec::new(),
         }
     }
 }
@@ -123,6 +130,17 @@ impl AppSettings {
         }
         self
     }
+
+    /// Puts `id` first in the recently used list; true if the list changed.
+    pub fn remember(&mut self, id: &str) -> bool {
+        if self.recent.first().is_some_and(|first| first == id) {
+            return false;
+        }
+        self.recent.retain(|other| other != id);
+        self.recent.insert(0, id.to_string());
+        self.recent.truncate(RECENT);
+        true
+    }
 }
 
 #[cfg(test)]
@@ -137,6 +155,18 @@ mod tests {
             AppSettings { scrollback: u32::MAX, ..AppSettings::default() }.sanitised().scrollback,
             MAX_SCROLLBACK
         );
+    }
+
+    #[test]
+    fn recent_is_newest_first_without_repeats() {
+        let mut s = AppSettings::default();
+        (0..10).for_each(|i| _ = s.remember(&i.to_string()));
+        assert_eq!(s.recent.len(), RECENT);
+        assert_eq!(s.recent[0], "9");
+        assert!(s.remember("5"));
+        assert_eq!(&s.recent[..3], ["5", "9", "8"]);
+        assert_eq!(s.recent.iter().filter(|id| *id == "5").count(), 1);
+        assert!(!s.remember("5"));
     }
 
     #[test]

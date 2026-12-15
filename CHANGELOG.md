@@ -61,8 +61,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command palette (Ctrl+Shift+P, or the main menu): type a few letters of any menu command, saved connection, macro, cluster or template, then Enter.
 - Wake-on-LAN: a connection or folder can name the computer's MAC address (and a broadcast address); connecting sends the magic packet unless the computer already answers, then waits up to a minute for it.
 - Import Connections… (+ menu): Ásbrú Connection Manager (`asbru.yml` or an export), MobaXterm (`.mxtsessions` or `MobaXterm.ini`), Remmina (`.remmina` files) and PuTTY (session files or a registry export), with their folders, each tool into a new folder. Saved passwords are never imported; one summary lists what was left out.
+- Find in a terminal's scrollback (Ctrl+Shift+G, or the main menu): matches as you type, Enter for older ones and Shift+Enter for newer; case counts only when you type a capital.
+- Links in terminals: web addresses, and links programs mark themselves, open in your browser with Ctrl+click.
+- Favourites and Recently Used at the top of the sidebar; Add to Favourites (or Remove) is in a connection's menu, and the last eight connections opened are listed.
+- Keep-alive text, per connection or folder: typed into a terminal session after a set time without output, for servers that drop quiet sessions.
+- Export… in a folder's menu writes a copy of the folder, its subfolders and connections into a directory of your choice, as connection files (never passwords).
+- Keyboard: F6 (Ctrl+F6 inside a terminal or remote desktop) moves between the sidebar and the open tab; Shift+F10 or the Menu key opens a sidebar row's menu.
+- Screen readers get a name for every text field, terminal (after its connection), remote desktop, file row and sidebar row, and hear whether a row is a folder or which kind of connection it is.
+- `hostdeck version` and `./install.sh --uninstall`.
+- Hostdeck's own icon.
 - Shared folders: directories of connection files that others share through git or a synced folder show as folders at the top of the sidebar (Preferences → Connections → Shared Folders). Deleting one stops sharing it and leaves its files; Reload Connections (main menu) picks up changes made on disk.
 
 ### Changed
 
+- Inside a terminal or remote desktop, F9 now goes to the program (htop's Kill, Midnight Commander's menu); Ctrl+F9 shows or hides the sidebar anywhere.
+- The menu entry and icon are named after the app id, `io.github.revtex.Hostdeck`, so desktops match the window to its menu entry on Wayland as well as X11.
+- The Files page says "Folder" or "Link" under those entries' names.
 - Saving connections now removes only files Hostdeck can read as a connection or folder; a damaged or unrelated `.toml` file is left alone.
+
+### Fixed
+
+- Escape closes the command palette.
+- Arrow keys move through a sidebar row's right-click menu.
+- Folder names in the sidebar line up with their icons.

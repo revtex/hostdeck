@@ -19,7 +19,7 @@ struct Entry {
 }
 
 /// The menu commands, by title and window action.
-const COMMANDS: [(&str, &str); 22] = [
+const COMMANDS: [(&str, &str); 24] = [
     ("New Local Terminal", "new-local"),
     ("New Connection\u{2026}", "new-connection"),
     ("New Folder\u{2026}", "new-folder"),
@@ -29,6 +29,8 @@ const COMMANDS: [(&str, &str); 22] = [
     ("Split Right", "split-right"),
     ("Split Down", "split-down"),
     ("Close Pane", "close-pane"),
+    ("Find in Terminal", "find"),
+    ("Switch Between Sidebar and Tab", "switch-area"),
     ("Type into All Panes of This Tab", "type-to-tab"),
     ("Type into Every Terminal", "type-to-all"),
     ("Record a Macro (or Stop Recording)", "record-macro"),
@@ -51,7 +53,9 @@ pub fn show(ui: &Rc<Ui>) {
         .placeholder_text("Type a command or a connection")
         .search_delay(0)
         .build();
-    let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let search = crate::a11y::named(search, "Command or connection");
+    let list =
+        crate::a11y::named(gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build(), "Matches");
     entries.iter().for_each(|entry| list.append(&row(entry)));
     let dialog =
         adw::Dialog::builder().title("Command Palette").content_width(560).content_height(460).build();
@@ -59,6 +63,7 @@ pub fn show(ui: &Rc<Ui>) {
     filter_as_typed(&search, &list, &entries);
     run_on_activate(ui, (&dialog, &list), &entries);
     keys(&search, &list);
+    close_on_escape(&search, &dialog);
     dialog.present(Some(&ui.window));
     search.grab_focus();
     select_first(&list);
@@ -193,6 +198,14 @@ fn keys(search: &gtk::SearchEntry, list: &gtk::ListBox) {
         _ => glib::Propagation::Proceed,
     });
     search.add_controller(keys);
+}
+
+/// The search field takes Escape for itself (to stop searching), so it closes the palette here.
+fn close_on_escape(search: &gtk::SearchEntry, dialog: &adw::Dialog) {
+    let dialog = dialog.downgrade();
+    search.connect_stop_search(move |_| {
+        dialog.upgrade().inspect(|d| _ = d.close());
+    });
 }
 
 /// Selects the next visible row `by` places away.

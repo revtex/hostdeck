@@ -29,6 +29,7 @@ fn variables_group(ui: &Rc<Ui>, settings: &AppSettings) -> adw::PreferencesGroup
     let view =
         gtk::TextView::builder().monospace(true).height_request(100).top_margin(6).left_margin(6).build();
     view.buffer().set_text(&variables::to_lines(&settings.variables));
+    let view = crate::a11y::named(view, "Variables");
     let apply = apply_button();
     let weak = Rc::downgrade(ui);
     let text = view.clone();
@@ -138,7 +139,8 @@ impl HighlightRows {
 fn rule_row(rule: &HighlightRule) -> RuleRow {
     let pattern =
         gtk::Entry::builder().placeholder_text("Text to match").text(&rule.pattern).hexpand(true).build();
-    let colour = gtk::DropDown::from_strings(&Colour::ALL.map(Colour::label));
+    let pattern = crate::a11y::named(pattern, "Text to match");
+    let colour = crate::a11y::named(gtk::DropDown::from_strings(&Colour::ALL.map(Colour::label)), "Colour");
     colour.set_selected(rule.colour.index() as u32);
     let bold = gtk::CheckButton::builder().label("Bold").active(rule.bold).build();
     let ignore_case = gtk::CheckButton::builder().label("Any Case").active(rule.ignore_case).build();

@@ -9,13 +9,15 @@ pub enum Command {
     Run,
     Connect(Open),
     Help,
+    Version,
 }
 
 pub fn usage() -> String {
     format!(
         "Usage: {COMMAND} [COMMAND]\n\nCommands:\n  (none)                         start\n  \
          connect NAME [--macro MACRO]   open a saved connection (its name, or Folder/Name),\n  \
-         {:31}and type a saved macro once it is up\n  help                           show this text",
+         {:31}and type a saved macro once it is up\n  \
+         version                        show the version\n  help                           show this text",
         ""
     )
 }
@@ -26,6 +28,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         None => Ok(Command::Run),
         Some("connect") => connect(&args[1..]).map(Command::Connect),
         Some("help" | "--help" | "-h") => Ok(Command::Help),
+        Some("version" | "--version" | "-V") => Ok(Command::Version),
         Some(other) => Err(format!("unknown command: {other}")),
     }
 }
@@ -53,6 +56,7 @@ mod tests {
     fn commands() {
         assert_eq!(p(""), Ok(Command::Run));
         assert_eq!(p("--help"), Ok(Command::Help));
+        assert_eq!(p("--version"), Ok(Command::Version));
         assert!(p("bogus").is_err());
         let open = Open { connection: "web".into(), macro_name: Some("deploy".into()) };
         assert_eq!(p("connect web --macro deploy"), Ok(Command::Connect(open)));

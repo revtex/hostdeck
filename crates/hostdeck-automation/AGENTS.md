@@ -11,6 +11,7 @@ Running what users set up to automate terminals, over the bytes sessions print: 
 - `src/visible.rs`: `Visible`, the printed text of a stream (newlines, returns, tabs and backspaces kept; UTF-8 split across chunks joined).
 - `src/expect.rs`: `pattern()` (a regular expression with a size limit and a short reason when it is bad) and `Expecter`: one-off rules fire once each in order, repeating rules stay armed, the earliest match wins, and at most 4096 bytes of recent text are kept.
 - `src/highlight.rs`: `Highlighter`, wrapping matches in a colour (and bold) and then restoring the program's own style since its last reset.
+- `src/find.rs`: `LINK_PATTERN` (web and FTP addresses, trailing punctuation left out), `literal()` (typed text as a pattern) and `ignores_case()` (smart case: only a capital makes case count).
 - `src/log_text.rs`: `LogText`, whole lines of plain text for a log: escapes dropped, a line redrawn after a return keeps its last state, backspaces applied, secrets of 4 characters or more replaced by `MASK`.
 
 ## Local Contracts

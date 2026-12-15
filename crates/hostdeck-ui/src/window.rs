@@ -22,6 +22,7 @@ use crate::files_view::FilesView;
 use crate::sidebar::Sidebar;
 use crate::state::Loaded;
 use crate::tabs::TabArea;
+use crate::terminal_find::TerminalFind;
 use crate::ui::{Parts, Ui};
 
 /// A header-bar button: icon, tooltip, action.
@@ -56,6 +57,8 @@ pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
     Sidebar::connect(&ui);
     FilesView::connect(&ui);
     crate::actions::install(&ui);
+    crate::focus_areas::add_function_keys(&ui);
+    crate::terminal_find::connect(&ui);
     automation_menu::refresh(&ui);
     crate::templates::refresh(&ui);
     crate::tabs::allow_detach(&ui, &ui.tabs);
@@ -72,29 +75,51 @@ fn parts(app: &adw::Application) -> Parts {
     let tabs = adw::TabView::new();
     let sidebar = Sidebar::build();
     let files = FilesView::build();
+    let quick = quick_entry();
+    let area = TabArea::new(&tabs);
+    let menus = Menus::default();
+    let find = TerminalFind::build();
+    let split_view = adw::OverlaySplitView::builder()
+        .sidebar(&sidebar_pages(&sidebar, &files))
+        .content(&content(&quick, (&area, &menus, &find.bar)))
+        .build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&split_view));
+    let window = main_window(app, &toasts);
+    // Without threads the app can't do anything; this only fails if the system is out of them.
+    let background = Background::new().expect("Hostdeck couldn't start its network threads");
+    Parts {
+        app: app.clone(),
+        background,
+        window,
+        toasts,
+        tabs,
+        split_view,
+        sidebar,
+        files,
+        quick,
+        menus,
+        find,
+    }
+}
+
+fn quick_entry() -> gtk::Entry {
     let quick = gtk::Entry::builder()
         .placeholder_text("Quick connect: user@host, rdp://desktop, serial:/dev/ttyUSB0, local")
         .primary_icon_name("network-transmit-receive-symbolic")
         .width_chars(48)
         .build();
-    let area = TabArea::new(&tabs);
-    let menus = Menus::default();
-    let split_view = adw::OverlaySplitView::builder()
-        .sidebar(&sidebar_pages(&sidebar, &files))
-        .content(&content(&quick, (&area, &menus)))
-        .build();
-    let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&split_view));
-    let window = adw::ApplicationWindow::builder()
+    crate::a11y::named(quick, "Quick connect")
+}
+
+fn main_window(app: &adw::Application, toasts: &adw::ToastOverlay) -> adw::ApplicationWindow {
+    adw::ApplicationWindow::builder()
         .application(app)
         .title(naming::DISPLAY_NAME)
         .default_width(1200)
         .default_height(760)
-        .content(&toasts)
-        .build();
-    // Without threads the app can't do anything; this only fails if the system is out of them.
-    let background = Background::new().expect("Hostdeck couldn't start its network threads");
-    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, files, quick, menus }
+        .content(toasts)
+        .build()
 }
 
 /// The sidebar's pages, Connections and Files, with a switcher at the bottom.
@@ -121,7 +146,7 @@ fn sidebar_pages(sidebar: &Sidebar, files: &FilesView) -> adw::ToolbarView {
     view
 }
 
-fn content(quick: &gtk::Entry, (area, menus): (&TabArea, &Menus)) -> adw::ToolbarView {
+fn content(quick: &gtk::Entry, (area, menus, find): (&TabArea, &Menus, &gtk::SearchBar)) -> adw::ToolbarView {
     let header = adw::HeaderBar::builder().title_widget(quick).build();
     START_BUTTONS.iter().for_each(|b| header.pack_start(&icon_button(b)));
     header.pack_end(&main_menu(menus));
@@ -129,6 +154,7 @@ fn content(quick: &gtk::Entry, (area, menus): (&TabArea, &Menus)) -> adw::Toolba
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.add_top_bar(&area.bar);
+    view.add_top_bar(find);
     view.set_content(Some(&area.stack));
     view
 }
@@ -146,6 +172,7 @@ fn main_menu(menus: &Menus) -> gtk::MenuButton {
     panes.append(Some("Split Right"), Some("win.split-right"));
     panes.append(Some("Split Down"), Some("win.split-down"));
     panes.append(Some("Close Pane"), Some("win.close-pane"));
+    panes.append(Some("Find in Terminal"), Some("win.find"));
     let app = gio::Menu::new();
     app.append(Some("Command Palette"), Some("win.palette"));
     app.append(Some("Reload Connections"), Some("win.reload"));

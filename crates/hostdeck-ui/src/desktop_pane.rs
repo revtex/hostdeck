@@ -78,6 +78,7 @@ struct Parts {
 fn build() -> (gtk::Box, Parts) {
     let picture =
         gtk::Picture::builder().focusable(true).can_shrink(true).hexpand(true).vexpand(true).build();
+    let picture = crate::a11y::named(picture, "Remote desktop");
     let scroller = gtk::ScrolledWindow::builder().child(&picture).build();
     let status = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).build();
     let again =

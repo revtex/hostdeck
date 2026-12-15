@@ -40,7 +40,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Host-key check against `~/.ssh/known_hosts`, fingerprint dialog | both | done | 3 | Trust and save, or connect once; a changed key is refused with the line to remove. Host certificates aren't accepted yet |
 | Jump hosts, chained | both | partial | 3 | SSH through any number of jump hosts (saved connections or `user@host:port`); a jump host's own jump setting isn't followed. VNC and RDP go through them too; Telnet through a gateway comes later |
 | SOCKS / HTTP proxy per connection, global default | both | partial | 3 | SOCKS5 and HTTP CONNECT, per connection or folder and a default in Preferences; no proxy logins yet; tested against fake proxies only |
-| Keepalive, keep-alive string, auto-reconnect | both | partial | 3 | Keepalive (default 30 s) and auto-reconnect done; the keep-alive string is missing |
+| Keepalive, keep-alive string, auto-reconnect | both | done | 3, 9 | Keepalive (default 30 s), auto-reconnect, and a keep-alive text typed after a set time without output (any terminal protocol) |
 | Agent forwarding | both | done | 4 | Per connection or folder, off by default; tested with `ssh-add -l` through the forwarded socket |
 | X11 forwarding to the local display | both | done | 4 | Per connection or folder, off by default, with a fake cookie for the server; a server's refusal is reported. Tested with `xclock`. Linux already has an X server (or Xwayland) |
 | Local, remote and dynamic (SOCKS) port forwards | both | done | 4 | Saved per SSH connection; each runs on its own connection; SOCKS5 without login |
@@ -58,7 +58,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Tabs | both | done | 2 | |
 | Split panes | both | done | 2 | Right and down, nested; a split starts the same connection again |
 | Detach a tab into its own window | MobaXterm | partial | 2 | Built (drag a tab out of the window); not yet tested on screen |
-| Colour themes, fonts, scrollback search, clickable links | both | partial | 2 | Colours follow the app style, font and scrollback are set in Preferences; scrollback search and clickable links are still missing |
+| Colour themes, fonts, scrollback search, clickable links | both | done | 2, 9 | Colours follow the app style; font and scrollback in Preferences; find in the scrollback (Ctrl+Shift+G); web links and OSC 8 links open with Ctrl+click |
 | Keyword highlighting rules | MobaXterm | done | 8 | Regular expressions in Preferences, each with a colour, bold and any-case; every terminal session |
 | Session log to file | both | done | 8 | Opt-in per connection or folder; plain text (escapes dropped), answers to hidden questions masked, 0600 files in a folder set in Preferences |
 | Quake-style drop-down window | Tabby | missing | later | |
@@ -69,13 +69,13 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | --- | --- | --- | --- | --- |
 | Folder tree in a sidebar | both | done | 2 | Nested folders; add, edit, move, duplicate and delete from the right-click menu |
 | Settings inherited from the folder | Royal TS | done | 2 | Host, port, user, key, jump host, command and working folder |
-| Instant search, favourites, recently used | new | partial | 2 | Search is done (name, address, protocol, folder, tags); favourites are stored but not shown; recently used is missing |
+| Instant search, favourites, recently used | new | done | 2, 9 | Search by name, address, protocol, folder and tags; Favourites and Recently Used (the last eight) at the top of the sidebar |
 | Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol |
 | Templates for new connections | Ásbrú | done | 8 | Save as Template from the right-click menu; New from Template in the + menu; Manage Templates edits them. Kept in `templates.toml` |
 | Command palette | new | done | 8 | Ctrl+Shift+P: menu commands with their shortcuts, connections, macros, clusters and templates; every typed word must match |
 | Import `~/.ssh/config` | new | partial | 2 | Plain `Host` entries into an "SSH config" folder; `Include` and `Match` are skipped and reported |
 | Import from Ásbrú, MobaXterm, Remmina, PuTTY | new | done | 8 | Import Connections… in the + menu: `asbru.yml` or an Ásbrú export, `.mxtsessions` or `MobaXterm.ini`, `.remmina` files, PuTTY session files or a `.reg` export; each tool into its own new folder. Passwords and unsupported session types are listed as left out |
-| Export and import per folder | MobaXterm | partial | 2 | Each folder is a directory of readable TOML files that can be copied; no export command yet |
+| Export and import per folder | MobaXterm | done | 2, 9 | Export… writes a folder as a directory of connection files; add it back as a shared folder, or copy it into `connections/` |
 | Shared connection folders | MobaXterm | done | 8 | A git repo or synced folder of TOML files, no cloud service. Added in Preferences; shown at the top of the tree; deleting stops sharing; Reload Connections rereads the files |
 | Wake-on-LAN before connecting | Ásbrú | done | 8 | MAC and broadcast address per connection or folder; skipped when the computer already answers; a direct connection waits up to a minute |
 
@@ -103,7 +103,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | --- | --- | --- | --- | --- |
 | GTK4 / libadwaita, light and dark | new | done | 2 | Follow the desktop, light or dark, in Preferences |
 | Legion palette when it is installed | new | done | 2 | Through libadwaita CSS variables |
-| Keyboard-first, screen-reader labels | new | missing | 9 | |
+| Keyboard-first, screen-reader labels | new | done | 9 | Every action has a menu entry or shortcut, F6 moves between sidebar and tab, Shift+F10 opens row menus; every control has a name for screen readers (checked through AT-SPI, not yet with Orca) |
 | Tray icon | Ásbrú | missing | later | |
 
 ## Won't do

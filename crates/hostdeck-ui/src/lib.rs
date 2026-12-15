@@ -1,5 +1,6 @@
 //! Hostdeck UI: the GTK4/libadwaita window. The only crate besides the binary that uses GTK.
 
+mod a11y;
 mod about;
 mod actions;
 mod automation_menu;
@@ -19,12 +20,15 @@ mod expect_rows;
 mod files_actions;
 mod files_rows;
 mod files_view;
+mod focus_areas;
 mod folder_editor;
+mod folder_export;
 mod form;
 mod ftp_open;
 mod import_dialog;
 mod item_list;
 mod items;
+mod keep_alive;
 mod keygen_dialog;
 mod keyring;
 mod launch;
@@ -53,6 +57,8 @@ mod state;
 mod tabs;
 mod templates;
 mod terminal;
+mod terminal_find;
+mod terminal_links;
 mod transfers;
 mod tunnel_form;
 mod tunnel_manager;
@@ -83,6 +89,8 @@ pub fn run(open: Option<Open>) -> ExitCode {
     // Keeps the main window's context alive as long as the app runs.
     let keep: Rc<RefCell<Option<Rc<ui::Ui>>>> = Rc::default();
     app.connect_startup(|_| {
+        // The installed icon, named by the app id like the menu entry, for the window.
+        gtk::Window::set_default_icon_name(naming::APP_ID);
         load_css();
         edit_remote::clean_up_stale();
     });

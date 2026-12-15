@@ -25,6 +25,26 @@ pub fn open_saved(ui: &Rc<Ui>, id: &str) {
     let spec = ui.state.borrow().spec(id);
     if let Some(spec) = spec {
         tabs::open(ui, &spec);
+        remember(ui, id);
+    }
+}
+
+/// Puts the connection first in Recently Used.
+fn remember(ui: &Rc<Ui>, id: &str) {
+    if !ui.state.borrow_mut().settings.remember(id) {
+        return;
+    }
+    if let Err(e) = ui.state.borrow().save_settings() {
+        ui.toast(&format!("Couldn't save: {e}"));
+    }
+    ui.sidebar.refresh(ui);
+}
+
+/// Adds the connection to Favourites, or takes it out.
+pub fn toggle_favourite(ui: &Rc<Ui>, id: &str) {
+    let toggled = ui.state.borrow_mut().tree.connection_mut(id).map(|c| c.favourite = !c.favourite);
+    if toggled.is_some() {
+        ui.tree_changed();
     }
 }
 

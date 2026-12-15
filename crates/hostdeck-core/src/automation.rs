@@ -113,6 +113,21 @@ pub struct Cluster {
     pub connections: Vec<String>,
 }
 
+/// Seconds without output before the keep-alive text is typed, when a connection doesn't say.
+pub const DEFAULT_KEEP_ALIVE: u32 = 60;
+/// The shortest wait, so a slip can't flood the server.
+pub const MIN_KEEP_ALIVE: u32 = 5;
+
+/// The keep-alive keys (`text` in caret notation) and the seconds of quiet before each; none
+/// without text, or with 0 seconds.
+pub fn keep_alive(text: Option<&str>, seconds: Option<u32>) -> Option<(String, u32)> {
+    let keys = from_caret(text.filter(|t| !t.is_empty())?);
+    match seconds.unwrap_or(DEFAULT_KEEP_ALIVE) {
+        0 => None,
+        seconds => Some((keys, seconds.max(MIN_KEEP_ALIVE))),
+    }
+}
+
 /// Control keys as people write them: `^C` for Ctrl+C, `^[` for Escape, `^?` for Backspace,
 /// `^^` for a caret; Enter is a new line.
 pub fn to_caret(keys: &str) -> String {
@@ -181,6 +196,15 @@ mod tests {
         assert_eq!(text, "top\n^Cq^^^[[A^?");
         assert_eq!(from_caret(&text), keys);
         assert_eq!(from_caret("^c and ^ alone"), "\u{3} and ^ alone");
+    }
+
+    #[test]
+    fn keep_alive_needs_text_and_waits_at_least_a_little() {
+        assert_eq!(keep_alive(Some("^@"), None), Some(("\0".into(), DEFAULT_KEEP_ALIVE)));
+        assert_eq!(keep_alive(Some(" ^?"), Some(1)), Some((" \u{7f}".into(), MIN_KEEP_ALIVE)));
+        assert_eq!(keep_alive(Some("x"), Some(0)), None);
+        assert_eq!(keep_alive(Some(""), Some(30)), None);
+        assert_eq!(keep_alive(None, Some(30)), None);
     }
 
     #[test]

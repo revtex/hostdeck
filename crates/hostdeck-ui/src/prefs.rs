@@ -93,6 +93,7 @@ fn font_row(ui: &Rc<Ui>, settings: &AppSettings) -> adw::ActionRow {
         .font_desc(&pango::FontDescription::from_string(&settings.font))
         .valign(gtk::Align::Center)
         .build();
+    let button = crate::a11y::named(button, "Terminal font");
     let weak = Rc::downgrade(ui);
     button.connect_font_desc_notify(move |b| {
         let font = b.font_desc().map(|d| d.to_string()).unwrap_or_default();
