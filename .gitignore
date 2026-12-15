@@ -1,0 +1,25 @@
+# Build output and caches
+/target/
+/dist/
+/build/
+node_modules/
+__pycache__/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# .NET build output (bin/ only under src/ and tests/: src/bin is Rust source)
+obj/
+/src/*/bin/
+/tests/*/bin/
+/publish/
+TestResults/
+# Gradle
+.gradle/
+.kotlin/
+/*/build/
+
+# Local, never committed
+.env
+*.local
+.claude/settings.local.json

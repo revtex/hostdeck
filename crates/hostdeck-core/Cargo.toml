@@ -1,0 +1,12 @@
+[package]
+name = "hostdeck-core"
+description = "Hostdeck: names, folders and the logic other crates share. No GUI toolkit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+# Roadmap
+
+Each milestone ends with something you can use, `scripts/check.sh` passing, and the features it touched tried for real in a test run. [features.md](features.md) shows which features belong to which milestone.
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| 1 | **Scaffold**: project from the starter, feature checklist, design, licence, repositories | `scripts/check.sh` passes; this plan is in the docs |
+| 2 | **App shell**: connection model and TOML store, sidebar tree with search, tabs and splits, local-shell terminals (VTE), `~/.ssh/config` import, light/dark and Legion theming | You can organise connections and open local terminals in tabs and splits |
+| 3 | **SSH terminals**: `russh` connect, every login method, host-key dialog, jump hosts and proxies, keepalive and reconnect, keyring secrets, credential profiles | Your real hosts connect, including through a jump host |
+| 4 | **SSH extras**: SFTP browser and transfer queue, edit-in-place, tunnels manager, X11 and agent forwarding | A file goes both ways; a saved tunnel starts and stops; `xclock` shows up |
+| 5 | **Other terminals**: Telnet, serial, Mosh, Docker, Kubernetes, FTP browser | Each connects to a local test server or device |
+| 6 | **VNC** in tabs | A test VNC server shows, scales, takes input and shares the clipboard |
+| 7 | **RDP** in tabs, with the FreeRDP fallback | A test RDP server (xrdp) and a Windows host work |
+| 8 | **Power features**: expect rules, macros, clusters, pre/post commands, variables, encrypted vault, importers, command palette, keyword highlighting, session logs | Each feature tried end to end |
+| 9 | **Polish and 1.0.0**: accessibility pass, docs, install | Installed with `install.sh`, found in the menu, started from there |
+
+## Testing servers
+
+Protocol tests run against local test servers, never real hosts: OpenSSH, a VNC server, xrdp and a telnet server in containers, and a virtual serial pair from `socat`. The container images are downloads, so they need the user's OK before they are fetched.
+
+## Performance targets
+
+- Window on screen in under 300 ms.
+- Under 60 MB of memory at idle with 1,000 saved connections.
+- No main-thread task over 8 ms; network and decoding work happen off the main thread.
+- Terminal throughput is whatever VTE manages; we add no copies of our own.

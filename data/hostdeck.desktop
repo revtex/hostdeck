@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hostdeck
+Comment=Connect to servers and devices over SSH, RDP, VNC, Telnet, serial and more
+Exec=hostdeck
+Icon=hostdeck
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;rdp;vnc;telnet;serial;mosh;terminal;remote;
+StartupNotify=true
