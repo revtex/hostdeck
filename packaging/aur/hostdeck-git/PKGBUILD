@@ -1,0 +1,49 @@
+# The AUR package hostdeck-git: Hostdeck built from the latest main on GitHub.
+# To test a change here, copy this file to an empty folder and run makepkg in it.
+pkgname=hostdeck-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='Connection manager for SSH, SFTP, RDP, VNC, Telnet, serial and more'
+arch=('x86_64')
+url='https://github.com/revtex/hostdeck'
+license=('GPL-3.0-or-later')
+depends=('cairo' 'glib2' 'glibc' 'graphene' 'gtk4' 'libadwaita' 'libgcc' 'pango' 'vte4' 'zlib')
+makedepends=('cargo' 'git')
+optdepends=('mosh: Mosh connections'
+    'docker: Docker container terminals'
+    'kubectl: Kubernetes pod terminals'
+    'freerdp: RDP in its own window')
+provides=('hostdeck')
+conflicts=('hostdeck')
+# makepkg's LTO flags apply to the C code in the ring crate, which then fails to link with Rust's.
+options=('!lto')
+source=("git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd hostdeck
+    local version
+    # Without a pre-release's "-rc.1": pacman allows no hyphen, and the commit count orders them.
+    version="$(sed -n 's/^version = "\([0-9.]*\).*"$/\1/p' Cargo.toml | head -n 1)"
+    printf '%s.r%s.g%s' "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd hostdeck
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+    cd hostdeck
+    export RUSTUP_TOOLCHAIN=stable
+    CARGO_TARGET_DIR=target cargo build --frozen --release
+}
+
+package() {
+    cd hostdeck
+    local id=io.github.revtex.Hostdeck
+    install -Dm755 target/release/hostdeck -t "$pkgdir/usr/bin"
+    install -Dm644 "data/$id.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 "data/icons/$id.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}
