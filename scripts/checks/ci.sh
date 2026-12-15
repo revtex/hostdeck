@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# Workflow checks, run by scripts/check.sh: actionlint checks the workflows in .gitea/workflows
+# Workflow checks, run by scripts/check.sh: actionlint checks the workflows in .github/workflows
 # (syntax, expressions, and their scripts through ShellCheck), and zizmor checks them for
 # security mistakes (unpinned actions, too many permissions, untrusted input in scripts).
 need() {
@@ -13,11 +13,11 @@ lint() {
     need actionlint "your package manager, or its release binary" || return 1
     need zizmor "your package manager, or pipx install zizmor" || return 1
     set --
-    for f in .gitea/workflows/*.yml .gitea/workflows/*.yaml; do
+    for f in .github/workflows/*.yml .github/workflows/*.yaml; do
         [ ! -f "$f" ] || set -- "$@" "$f"
     done
     [ $# -gt 0 ] || {
-        echo "No workflows in .gitea/workflows (*.yml or *.yaml): add one or remove the ci part." >&2
+        echo "No workflows in .github/workflows (*.yml or *.yaml): add one or remove the ci part." >&2
         return 1
     }
     actionlint "$@" || return 1

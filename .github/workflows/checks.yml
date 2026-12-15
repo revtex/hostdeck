@@ -1,0 +1,48 @@
+# The project's checks (scripts/check.sh, as it runs locally) on every push to main, every pull
+# request, and weekly, since a known vulnerability can turn up in a
+# dependency without any change here. They run in Debian 13, whose GTK, libadwaita and VTE are
+# the oldest Hostdeck supports. Actions and the image are pinned, scripts/ci-tools.sh installs
+# the tools at fixed versions, and the job can only read the repository. Gitea runs this file too
+# (it reads .github/workflows when there is no .gitea/workflows). Changing it needs the user's OK
+# (scripts/rule_changes.py lists it).
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run still going.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+    timeout-minutes: 45
+    env:
+      # Smaller and faster builds: nothing here is debugged or built twice.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: Git
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let git read the checkout, which another user owns
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Rust and the libraries
+        run: scripts/ci-tools.sh build
+      - name: Check tools
+        run: scripts/ci-tools.sh checks
+      - name: Checks
+        run: scripts/check.sh
