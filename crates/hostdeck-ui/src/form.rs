@@ -47,6 +47,17 @@ pub fn searchable_choice(title: &str, labels: &[&str]) -> adw::ComboRow {
     choice
 }
 
+/// Renames a drop-down's first choice, keeping what is chosen.
+pub fn name_first(row: &adw::ComboRow, label: &str) {
+    let Some(list) = row.model().and_downcast::<gtk::StringList>() else { return };
+    if list.string(0).as_deref() == Some(label) {
+        return;
+    }
+    let chosen = row.selected();
+    list.splice(0, 1, &[label]);
+    row.set_selected(chosen);
+}
+
 /// The row's text, trimmed; `None` when empty.
 pub fn text(row: &adw::EntryRow) -> Option<String> {
     Some(row.text().trim().to_string()).filter(|t| !t.is_empty())

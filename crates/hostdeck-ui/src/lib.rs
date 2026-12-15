@@ -49,6 +49,7 @@ mod palette;
 mod pane_follow;
 mod pane_output;
 mod panes;
+mod port_row;
 mod prefs;
 mod prefs_automation;
 mod prefs_passwords;

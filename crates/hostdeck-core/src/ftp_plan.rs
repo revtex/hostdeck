@@ -42,7 +42,7 @@ pub struct FtpPlan {
 /// Works out the plan, or says what is wrong.
 pub fn plan(profiles: &[CredentialProfile], target: &Target) -> Result<FtpPlan, String> {
     let security = security(target.settings.ftp_security.as_deref().unwrap_or("explicit"))?;
-    let default_port = if security == Security::Implicit { 990 } else { 21 };
+    let default_port = default_port(target.settings.ftp_security.as_deref());
     let hop = ssh_plan::endpoint(profiles, (target, default_port))?;
     Ok(FtpPlan {
         label: hop.label,
@@ -52,6 +52,14 @@ pub fn plan(profiles: &[CredentialProfile], target: &Target) -> Result<FtpPlan, 
         security,
         secret: hop.secret,
     })
+}
+
+/// The usual port for a saved security word.
+pub fn default_port(word: Option<&str>) -> u16 {
+    match security(word.unwrap_or_default()) {
+        Ok(Security::Implicit) => 990,
+        _ => 21,
+    }
 }
 
 /// A saved security word.

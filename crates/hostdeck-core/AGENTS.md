@@ -21,6 +21,7 @@ The pure logic every other crate shares: names, folders, test-run detection, the
 - `src/rdp_plan.rs`: `RdpPlan` (host, port, user and Windows domain from `DOMAIN\user`, keyring key, route as for VNC, view only, scaling, FreeRDP's own window, desktop size) and `fit_size` (a tab's size as a desktop size: even width, at most 8192) (tested).
 - `src/rdp_hosts.rs`: the known RDP hosts file (`host port SHA-256`): `fingerprint`, `check` (trusted, changed with its line, unknown) and `entry` (tested).
 - `src/key_files.rs`: for the key manager: key type labels, PuTTY names (`converted_name`, `names_key`, `free_name`), `authorize_command` (adds a key to `authorized_keys` once, as `ssh-copy-id` does, with the `ADDED`/`PRESENT` markers), and `Concern`/`concerns` (short RSA, DSA, no passphrase, PuTTY format, each with what to do) (tested).
+- `src/ports.rs`: the port a connection's dialog fills in (a folder's, or the protocol's usual one; 990 for FTP with implicit TLS) and what is saved of it (tested).
 - `src/key_choices.rs`: the key files a key drop-down offers, once each by the file they mean, keeping a value typed by hand (tested).
 - `src/key_usage.rs`: which SSH connections log in with which key file (`key_uses`, through folders and credential profiles, with the keyless ones apart), and `repoint` (connections, folders and profiles that name a key file, pointed at another) (tested).
 - `src/sizes.rs`: starting sizes: the main window from the screen, how much it grew (`growth`), and dialogs scaled with it from the size they were made for (tested).

@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A connection's or folder's key row says which key a login will use when it sets none: its first choice reads **Folder’s key**, **Profile’s key** or **Default keys** in place of "None", and a line under it names the file.
+- A connection's or folder's Credential Profile row names the profile it gets from its folder, such as "ops (the folder’s)", or says "None" when no folder sets one.
+- A connection's port is filled in with its folder's port or the usual one for its type (SSH 22, RDP 3389 and so on), and changes with the type until you type your own.
 - Project created: Hostdeck, a connection manager for Linux, licensed GPL-3.0-or-later.
 - Feature checklist, design and roadmap in `docs/`.
 - Menu entry under Network.

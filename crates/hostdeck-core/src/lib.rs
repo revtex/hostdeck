@@ -17,6 +17,7 @@ pub mod keygen;
 pub mod model;
 pub mod mosh;
 pub mod naming;
+pub mod ports;
 pub mod proxy;
 pub mod quick;
 pub mod rdp_hosts;

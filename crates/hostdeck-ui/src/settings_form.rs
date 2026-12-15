@@ -13,13 +13,14 @@ use hostdeck_core::model::{Protocol, Settings};
 use hostdeck_core::proxy;
 
 use crate::automation_rows::AutomationRows;
-use crate::form::{combo, entry, group, parse_port, parse_seconds, text};
+use crate::form::{combo, entry, group, parse_seconds, text};
 use crate::key_picker::{KeyNote, KeyPicker, Known};
+use crate::port_row::PortRow;
 use crate::protocol_rows::{self, ProtocolRows};
 use crate::state::State;
 
-/// The first choice of a drop-down that can inherit from the folder.
-const NONE: &str = "None (or the folder\u{2019}s)";
+/// The first choice of the profile and key rows, until `KeyNote` names what it inherits.
+const NONE: &str = "None";
 
 /// Yes/no choices that can inherit, in menu order.
 const CHOICES: [(&str, Option<bool>); 3] =
@@ -27,7 +28,7 @@ const CHOICES: [(&str, Option<bool>); 3] =
 
 pub struct SettingsForm {
     host: adw::EntryRow,
-    port: adw::EntryRow,
+    port: Rc<PortRow>,
     user: adw::EntryRow,
     credentials: adw::ComboRow,
     /// The profile id behind each choice of `credentials`; the first is "none".
@@ -74,10 +75,11 @@ impl Context<'_> {
 impl SettingsForm {
     pub fn new(s: &Settings, context: &Context) -> SettingsForm {
         let (credentials, profile_ids) = profile_row(s.credentials.as_deref(), context.profiles);
+        let extra = ProtocolRows::new(s);
         let (identity_file, key_note) = key_rows(s, (context, (&credentials, &profile_ids)));
         SettingsForm {
             host: entry("Host", s.host.as_deref()),
-            port: entry("Port", s.port.map(|p| p.to_string()).as_deref()),
+            port: PortRow::new(s.port, (&context.inherited, &extra.ftp_security)),
             user: entry("User", s.user.as_deref()),
             identity_file,
             key_note,
@@ -92,7 +94,7 @@ impl SettingsForm {
             ),
             command: entry("Command", s.command.as_deref()),
             working_dir: entry("Start Folder", s.working_dir.as_deref()),
-            extra: ProtocolRows::new(s),
+            extra,
             automation: AutomationRows::new(s, context.macros),
             ports: protocol_rows::port_picker(),
             credentials,
@@ -102,6 +104,7 @@ impl SettingsForm {
 
     /// Uses `settings` as what the folders around it set, after a move to another folder.
     pub fn set_inherited(&self, settings: Settings) {
+        self.port.set_inherited(settings.clone());
         self.key_note.inherited.replace(settings);
         self.key_note.show();
     }
@@ -123,7 +126,8 @@ impl SettingsForm {
             group.set_visible(protocol_rows::uses(protocol, &group.widget_name()));
         }
         self.host.set_title(protocol_rows::host_title(protocol));
-        self.port.set_visible(protocol_rows::uses(protocol, "port"));
+        self.port.show_for(protocol);
+        self.port.row.set_visible(protocol_rows::uses(protocol, "port"));
         self.user.set_visible(protocol_rows::uses(protocol, "user"));
         self.ports.set_visible(protocol == Protocol::Serial);
         self.extra.show_for(protocol);
@@ -131,8 +135,11 @@ impl SettingsForm {
     }
 
     fn common_groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {
-        let address =
-            group("Address", note, &[self.host.upcast_ref(), self.port.upcast_ref(), self.user.upcast_ref()]);
+        let address = group(
+            "Address",
+            note,
+            &[self.host.upcast_ref(), self.port.row.upcast_ref(), self.user.upcast_ref()],
+        );
         let login = group("Login", "", &[self.credentials.upcast_ref(), self.identity_file.row.upcast_ref()]);
         let rows = [
             self.jump.upcast_ref(),
@@ -154,7 +161,7 @@ impl SettingsForm {
         proxy::parse(proxy.as_deref().unwrap_or_default())?;
         let mut settings = Settings {
             host: text(&self.host),
-            port: parse_port(&self.port.text())?,
+            port: self.port.read()?,
             user: text(&self.user),
             identity_file: self.identity_file.value(),
             jump: text(&self.jump),

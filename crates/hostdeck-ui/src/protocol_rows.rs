@@ -21,7 +21,7 @@ pub struct ProtocolRows {
     namespace: adw::EntryRow,
     kube_context: adw::EntryRow,
     container: adw::EntryRow,
-    ftp_security: adw::ComboRow,
+    pub ftp_security: adw::ComboRow,
     scale_to_window: adw::ComboRow,
     view_only: adw::ComboRow,
     freerdp: adw::ComboRow,
@@ -190,7 +190,7 @@ fn word_row(title: &str, (choices, value): (&[(&str, &str)], Option<&str>)) -> a
     row
 }
 
-fn chosen_word(row: &adw::ComboRow, choices: &[(&str, &str)]) -> Option<String> {
+pub fn chosen_word(row: &adw::ComboRow, choices: &[(&str, &str)]) -> Option<String> {
     let index = (row.selected() as usize).checked_sub(1)?;
     choices.get(index).map(|(word, _)| word.to_string())
 }
