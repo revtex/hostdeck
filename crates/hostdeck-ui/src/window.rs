@@ -16,6 +16,7 @@ use gtk::gio;
 
 use hostdeck_core::naming;
 
+use crate::background::Background;
 use crate::sidebar::Sidebar;
 use crate::state::Loaded;
 use crate::tabs::TabArea;
@@ -82,7 +83,9 @@ fn parts(app: &adw::Application) -> Parts {
         .default_height(760)
         .content(&toasts)
         .build();
-    Parts { app: app.clone(), window, toasts, tabs, split_view, sidebar, quick }
+    // Without threads the app can't do anything; this only fails if the system is out of them.
+    let background = Background::new().expect("Hostdeck couldn't start its network threads");
+    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, quick }
 }
 
 fn content(quick: &gtk::Entry, area: &TabArea) -> adw::ToolbarView {

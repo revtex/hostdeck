@@ -22,3 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preferences: light, dark or follow the desktop; terminal font, scrollback and copy on select.
 - Colours from the Legion theme when it is installed, otherwise libadwaita's light and dark styles.
 - Keyboard shortcuts for new terminals, connections, quick connect, search, splits and preferences.
+- SSH terminals, built in: public key, SSH agent, OpenSSH certificate, keyboard-interactive and password logins, in tabs and splits.
+- Host-key check against `~/.ssh/known_hosts` with a fingerprint dialog (trust and save, or connect once); a changed key is refused.
+- Jump hosts (any number, by saved connection or `user@host:port`) and SOCKS5 or HTTP proxies, per connection or folder, with a default in Preferences.
+- Keepalive, automatic reconnect after a dropped connection, and Enter to reconnect after any error.
+- Passwords and key passphrases saved in the system keyring when asked, and a Forget Saved Passwords menu item.
+- Credential profiles (user, key file and keyring password) shared by many connections, managed in Preferences.

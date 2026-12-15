@@ -6,10 +6,13 @@ Each component owns the paths listed (folders or files) and may use only the com
 
 | Component | Paths | Owns | Depends on |
 | --- | --- | --- | --- |
-| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, search, quick-connect parsing, app settings, terminal colour schemes | nothing |
+| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets), app settings, terminal colour schemes | nothing |
 | `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`) into connections | `hostdeck-core` |
-| `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, app settings, new ids | `hostdeck-core` |
-| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals, dialogs, theming | `hostdeck-core`, `hostdeck-import`, `hostdeck-store` |
+| `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, credential profiles, app settings, new ids | `hostdeck-core` |
+| `hostdeck-secrets` | `crates/hostdeck-secrets` | passwords and passphrases in the Secret Service keyring (a keyring file in test runs) | `hostdeck-core` |
+| `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, closing | nothing |
+| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals, dialogs and SSH prompts, theming | `hostdeck-core`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store` |
 | `hostdeck-app` | `crates/hostdeck-app` | the binary: command line, starts the UI | `hostdeck-core`, `hostdeck-ui` |
 
 ### Planned components
@@ -47,14 +50,18 @@ Only `hostdeck-ui` and `hostdeck-app` use GTK. Only the `hostdeck-ssh`, `-term`,
 
 Every change edits the in-memory `Tree`, then `hostdeck-store` writes it out: one file per connection, one directory per folder (`_folder.toml` holds the folder's name and settings). Writes are atomic, unchanged files aren't rewritten, and files the tree no longer has are removed.
 
-### Opening a connection (once milestone 3 lands)
+### Opening an SSH connection (now)
 
-1. The user double-clicks a connection in the sidebar, or types into the quick-connect bar (`hostdeck-ui`).
-2. `hostdeck-core` resolves the connection's settings, filling gaps from its folders and its credential profile.
-3. `hostdeck-secrets` fetches the password or passphrase, if one is saved.
-4. The protocol crate opens the session on the tokio runtime, off the main thread.
-5. The session and the UI exchange only messages over channels: bytes or frames out, keystrokes, mouse and resizes in, and status events. A slow host can't freeze the window.
-6. Terminal bytes are fed into VTE. Desktop frames are uploaded as GTK textures, changed rectangles only.
+1. The user double-clicks an SSH connection, picks it in a split, or types `user@host` into the quick-connect bar (`hostdeck-ui`).
+2. `hostdeck-core` resolves the settings through the folders, fills gaps from the credential profile, and makes an `SshPlan`: the jump hosts in order, the target, the proxy for the first hop, keepalive, reconnect, and the keyring key each hop's password is saved under.
+3. `hostdeck-ssh` runs the plan on the tokio runtime (`Background` in the UI), off the window's thread: TCP (through the proxy if any) to the first hop, then a `direct-tcpip` channel through each hop to the next. Each hop checks its host key against `known_hosts` and logs in: key file or agent keys, then keyboard-interactive, then password.
+4. The session talks to the window only through `hostdeck-session` channels. Output, status lines and questions (unknown host key, password, passphrase, prompts) come in; keys, resizes and the answers go out. A slow host can't freeze the window.
+5. `hostdeck-ui` shows questions as dialogs. A password or passphrase saved in `hostdeck-secrets` is used without asking; a typed one is saved only after it works, and only if the user switched "Save in Keyring" on.
+6. When the session ends the pane shows why and waits for Enter; with Reconnect on, a dropped connection reconnects by itself after 5 seconds. A clean logout closes the pane.
+
+### Other protocols (later milestones)
+
+Telnet, serial, RDP, VNC and file sessions follow the same pattern: the protocol crate runs on the runtime and exchanges only messages with the window. Desktop frames are uploaded as GTK textures, changed rectangles only.
 
 ## Decisions
 
@@ -70,5 +77,9 @@ Every change edits the in-memory `Tree`, then `hostdeck-store` writes it out: on
 - **`serde` in `hostdeck-core`**, so the model types can be saved without copies of them in the store. Core still does no I/O; `hostdeck-store` does the reading and writing with `toml`.
 - **One TOML file per connection, a directory per folder**, over one big file. Edits touch one small file, git diffs stay readable, and a folder can be shared by copying its directory. File names are slugs of the names; the real name is inside the file, so renaming a connection only moves its file.
 - **Packages for milestone 2** (approved by the user): `gtk4`, `libadwaita` and `vte4` (the gtk-rs bindings for the toolkit chosen above, MIT), `serde` and `toml` (the standard Rust way to read and write TOML, MIT/Apache-2.0). Only `hostdeck-ui` uses the toolkit crates.
+- **Packages for milestone 3** (approved by the user): `russh` (the SSH client, Apache-2.0), `tokio` (the async runtime it needs, MIT) and `oo7` (the Secret Service keyring in pure Rust, MIT). `russh` uses `ring` for its crypto, not the default `aws-lc-rs`, whose OpenSSL-derived code is a licence question for a GPL program.
+- **One tokio runtime, channels to the window.** Sessions run on two worker threads; the window awaits their channels in `glib` futures. No GTK object crosses threads, and no session code knows about GTK.
+- **Hosts known in OpenSSH's `~/.ssh/known_hosts`**, shared with the system `ssh`, so a host trusted in one is trusted in the other. A changed key is refused with the line to remove; there is no "trust anyway". Host certificates aren't accepted yet.
+- **Secrets under readable keys**: `connection:ID`, `profile:ID`, `address:user@host:port` (quick connect) and `key:FULL-PATH` (passphrases, by the file's full path so every spelling of it finds the same entry), with the app id as a second attribute. Test runs use a keyring file in the test folder, locked with a fixed test secret, so they never touch the user's keyring.
 - **Theme through libadwaita CSS variables**, with no colours of our own in the stylesheet, so the Legion theme (which sets those variables) applies when installed. Terminals draw no background of their own; the ANSI palette is picked from how light the theme's text colour is, because a dark theme such as Legion can stay dark when the app asks for light.
 - **Watch rdw**: GNOME's Rust GTK4 remote-desktop widgets (VNC, RDP on IronRDP, SPICE). They aren't published yet; adopt them if they stabilise. They're also the likely route to SPICE.

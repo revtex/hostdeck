@@ -9,7 +9,9 @@ use gtk::glib;
 use gtk::prelude::*;
 use vte::prelude::*;
 
+use crate::background::Background;
 use crate::sidebar::Sidebar;
+use crate::ssh_pane::SshPanes;
 use crate::state::{Spec, State};
 use crate::terminal;
 
@@ -22,6 +24,10 @@ pub struct Ui {
     pub split_view: adw::OverlaySplitView,
     pub sidebar: Sidebar,
     pub quick: gtk::Entry,
+    /// The runtime sessions run on, and the keyring.
+    pub background: Rc<Background>,
+    /// The SSH panes' sessions.
+    pub ssh: SshPanes,
     /// Every terminal opened, so settings and colour changes reach them all.
     terminals: RefCell<Vec<glib::WeakRef<vte::Terminal>>>,
     /// What each terminal runs, by its widget name, so a split can run it again.
@@ -32,6 +38,7 @@ pub struct Ui {
 /// The widgets `Ui` is made from, built before the context exists.
 pub struct Parts {
     pub app: adw::Application,
+    pub background: Background,
     pub window: adw::ApplicationWindow,
     pub toasts: adw::ToastOverlay,
     pub tabs: adw::TabView,
@@ -51,6 +58,8 @@ impl Ui {
             split_view: parts.split_view,
             sidebar: parts.sidebar,
             quick: parts.quick,
+            background: Rc::new(parts.background),
+            ssh: SshPanes::default(),
             terminals: RefCell::default(),
             specs: RefCell::default(),
             next_pane: Cell::new(1),
@@ -94,6 +103,16 @@ impl Ui {
         terminal.connect_selection_changed(move |t| {
             ui.upgrade().inspect(|ui| ui.selection_changed(t));
         });
+        let ui = Rc::downgrade(self);
+        terminal.connect_destroy(move |t| {
+            ui.upgrade().inspect(|ui| ui.forget_pane(t.widget_name().as_str()));
+        });
+    }
+
+    /// Drops what the window knew about a pane, and ends its session if it has one.
+    fn forget_pane(&self, name: &str) {
+        self.specs.borrow_mut().remove(name);
+        self.ssh.close(name);
     }
 
     fn selection_changed(&self, terminal: &vte::Terminal) {
@@ -109,7 +128,7 @@ impl Ui {
 
     /// Closes a pane, and its tab if it was the last one there.
     pub fn close_pane(&self, terminal: &vte::Terminal) {
-        self.specs.borrow_mut().remove(terminal.widget_name().as_str());
+        self.forget_pane(terminal.widget_name().as_str());
         let tab_view = terminal.ancestor(adw::TabView::static_type()).and_downcast::<adw::TabView>();
         let page = tab_view.as_ref().and_then(|view| page_of(view, terminal.upcast_ref()));
         if crate::panes::remove(terminal.upcast_ref())

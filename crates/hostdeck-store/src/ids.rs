@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
 
+use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::Folder;
 
 /// A new random id.
@@ -46,6 +47,17 @@ fn ensure(folder: &mut Folder, seen: &mut HashSet<String>) -> usize {
     changed + folder.folders.iter_mut().map(|f| ensure(f, seen)).sum::<usize>()
 }
 
+/// The same for credential profiles.
+pub fn ensure_profile_ids(profiles: &mut [CredentialProfile]) {
+    let mut seen = HashSet::new();
+    for profile in profiles {
+        if profile.id.is_empty() || !seen.insert(profile.id.clone()) {
+            profile.id = new_id();
+            seen.insert(profile.id.clone());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,5 +85,18 @@ mod tests {
         assert_eq!(root.connections[0].id, "same");
         assert_ne!(root.folders[0].connections[0].id, "same");
         assert_eq!(ensure_ids(&mut root), 0);
+    }
+
+    #[test]
+    fn profile_ids_are_unique() {
+        let mut profiles = [CredentialProfile::new("a"), CredentialProfile::new("b")];
+        profiles[1].id = "x".into();
+        let mut copy = profiles[1].clone();
+        copy.name = "c".into();
+        let mut all = vec![profiles[0].clone(), profiles[1].clone(), copy];
+        ensure_profile_ids(&mut all);
+        assert!(!all[0].id.is_empty());
+        assert_eq!(all[1].id, "x");
+        assert_ne!(all[2].id, "x");
     }
 }

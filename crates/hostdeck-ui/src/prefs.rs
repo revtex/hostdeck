@@ -1,5 +1,6 @@
-//! The preferences dialog: light or dark, terminal font, scrollback, copy on select. Every
-//! change is saved and applied to open terminals at once.
+//! The preferences dialog: light or dark, terminal font, scrollback, copy on select, and on a
+//! second page the default proxy and the credential profiles. Every change is saved and applied
+//! at once.
 
 use std::rc::Rc;
 
@@ -7,18 +8,55 @@ use adw::prelude::*;
 use gtk::pango;
 
 use hostdeck_core::app_settings::{AppSettings, MAX_SCROLLBACK, MIN_SCROLLBACK, Style};
+use hostdeck_core::proxy;
 
+use crate::profiles;
 use crate::terminal;
 use crate::ui::Ui;
 
 pub fn show(ui: &Rc<Ui>) {
     let settings = ui.state.borrow().settings.clone();
-    let page = adw::PreferencesPage::new();
-    page.add(&look_group(ui, &settings));
-    page.add(&terminal_group(ui, &settings));
+    let general =
+        adw::PreferencesPage::builder().title("General").icon_name("preferences-system-symbolic").build();
+    general.add(&look_group(ui, &settings));
+    general.add(&terminal_group(ui, &settings));
+    let connections =
+        adw::PreferencesPage::builder().title("Connections").icon_name("network-server-symbolic").build();
+    connections.add(&network_group(ui, &settings));
+    connections.add(&profiles::group(ui));
     let dialog = adw::PreferencesDialog::new();
-    dialog.add(&page);
+    dialog.add(&general);
+    dialog.add(&connections);
     dialog.present(Some(&ui.window));
+}
+
+fn network_group(ui: &Rc<Ui>, settings: &AppSettings) -> adw::PreferencesGroup {
+    let row = adw::EntryRow::builder().title("Default Proxy").show_apply_button(true).build();
+    row.set_text(settings.proxy.as_deref().unwrap_or_default());
+    let weak = Rc::downgrade(ui);
+    row.connect_apply(move |row| {
+        weak.upgrade().inspect(|ui| set_proxy(ui, row));
+    });
+    let note =
+        "For SSH connections that set no proxy: socks5://host:port or http://host:port. Empty means none.";
+    let group = adw::PreferencesGroup::builder().title("Network").description(note).build();
+    group.add(&row);
+    group
+}
+
+/// Checks the typed proxy and saves it, or marks the row and says what is wrong.
+fn set_proxy(ui: &Rc<Ui>, row: &adw::EntryRow) {
+    let text = row.text().trim().to_string();
+    match proxy::parse(&text) {
+        Ok(_) => {
+            row.remove_css_class("error");
+            change(ui, |s| s.proxy = Some(text).filter(|t| !t.is_empty()));
+        }
+        Err(e) => {
+            row.add_css_class("error");
+            ui.toast(&e);
+        }
+    }
 }
 
 fn look_group(ui: &Rc<Ui>, settings: &AppSettings) -> adw::PreferencesGroup {

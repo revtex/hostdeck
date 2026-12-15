@@ -48,7 +48,7 @@ impl Protocol {
 
     /// Whether this version of Hostdeck can open it yet.
     pub fn is_available(self) -> bool {
-        self == Protocol::Local
+        matches!(self, Protocol::Local | Protocol::Ssh)
     }
 
     /// Its place in [`Protocol::ALL`].
@@ -93,6 +93,19 @@ pub struct Settings {
     /// The folder to start in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub working_dir: Option<String>,
+    /// A proxy to reach the host (or the first jump host) through: `socks5://host:port`,
+    /// `http://host:port`, or `none` to ignore the default (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
+    /// The id of the credential profile that supplies the user, key and password (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<String>,
+    /// Seconds of silence before a keepalive is sent; 0 turns keepalives off (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keepalive: Option<u32>,
+    /// Connect again by itself when the connection drops (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reconnect: Option<bool>,
 }
 
 impl Settings {
@@ -106,6 +119,10 @@ impl Settings {
             jump: self.jump.clone().or_else(|| parent.jump.clone()),
             command: self.command.clone().or_else(|| parent.command.clone()),
             working_dir: self.working_dir.clone().or_else(|| parent.working_dir.clone()),
+            proxy: self.proxy.clone().or_else(|| parent.proxy.clone()),
+            credentials: self.credentials.clone().or_else(|| parent.credentials.clone()),
+            keepalive: self.keepalive.or(parent.keepalive),
+            reconnect: self.reconnect.or(parent.reconnect),
         }
     }
 }
@@ -193,8 +210,8 @@ mod tests {
         assert_eq!(Protocol::Rdp.default_port(), Some(3389));
         assert_eq!(Protocol::Local.default_port(), None);
         assert!(Protocol::ALL.iter().enumerate().all(|(i, p)| p.index() == i));
-        assert!(Protocol::Local.is_available());
-        assert!(!Protocol::Ssh.is_available());
+        assert!(Protocol::Local.is_available() && Protocol::Ssh.is_available());
+        assert!(!Protocol::Rdp.is_available());
     }
 
     #[test]

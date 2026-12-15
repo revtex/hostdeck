@@ -9,9 +9,13 @@ repository.workspace = true
 hostdeck-core.workspace = true
 hostdeck-store.workspace = true
 hostdeck-import.workspace = true
+hostdeck-secrets.workspace = true
+hostdeck-session.workspace = true
+hostdeck-ssh.workspace = true
 adw.workspace = true
 gtk.workspace = true
 vte.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

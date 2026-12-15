@@ -38,6 +38,9 @@ pub struct AppSettings {
     pub scrollback: u32,
     /// Copy text to the clipboard as soon as it is selected.
     pub copy_on_select: bool,
+    /// The proxy SSH connections use unless they set their own (see `Settings::proxy`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -47,6 +50,7 @@ impl Default for AppSettings {
             font: "Monospace 11".into(),
             scrollback: 10_000,
             copy_on_select: false,
+            proxy: None,
         }
     }
 }

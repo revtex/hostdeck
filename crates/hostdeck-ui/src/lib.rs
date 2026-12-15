@@ -2,16 +2,22 @@
 
 mod about;
 mod actions;
+mod background;
 mod commands;
 mod editor;
 mod folder_editor;
 mod form;
 mod items;
+mod keyring;
 mod launch;
 mod panes;
 mod prefs;
+mod profiles;
+mod prompts;
+mod settings_form;
 mod sidebar;
 mod sidebar_rows;
+mod ssh_pane;
 mod state;
 mod tabs;
 mod terminal;

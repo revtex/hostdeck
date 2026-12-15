@@ -120,6 +120,7 @@ fn menu_for(item: &Item) -> gio::Menu {
             ("Open", "item-open"),
             ("Edit…", "item-edit"),
             ("Duplicate", "item-duplicate"),
+            ("Forget Saved Passwords", "item-forget-secrets"),
             ("Delete…", "item-delete"),
         ],
         Item::Folder(_) => &[

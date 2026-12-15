@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! settings.toml      app settings
+//! credentials.toml   credential profiles (names, users, key files; never passwords)
 //! connections/       the connection tree (see `layout`)
 //! ```
 
@@ -15,6 +16,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use hostdeck_core::app_settings::AppSettings;
+use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::naming;
 use hostdeck_core::tree::Tree;
 
@@ -72,6 +74,10 @@ impl Store {
         self.dir.join("settings.toml")
     }
 
+    fn credentials_file(&self) -> PathBuf {
+        self.dir.join("credentials.toml")
+    }
+
     /// Reads the connection tree. Connections without an id, or with a copied one, get a new id.
     pub fn load_tree(&self) -> LoadedTree {
         let loaded = load::load(&self.connections_dir());
@@ -106,22 +112,51 @@ impl Store {
     /// Reads the app settings; defaults when there is no file yet. A file that can't be read
     /// gives the defaults and the reason.
     pub fn load_settings(&self) -> (AppSettings, Option<String>) {
-        let path = self.settings_file();
-        match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<AppSettings>(&text) {
-                Ok(settings) => (settings.sanitised(), None),
-                Err(e) => (AppSettings::default(), Some(error(&path, e.message()).to_string())),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (AppSettings::default(), None),
-            Err(e) => (AppSettings::default(), Some(error(&path, e).to_string())),
-        }
+        let (settings, problem) = read_toml::<AppSettings>(&self.settings_file());
+        (settings.sanitised(), problem)
     }
 
     pub fn save_settings(&self, settings: &AppSettings) -> Result<(), StoreError> {
-        let path = self.settings_file();
-        let text = toml::to_string(settings).map_err(|e| error(&path, e))?;
-        files::write_atomic(&path, &text).map_err(|e| error(&path, e))
+        write_toml(&self.settings_file(), settings)
     }
+
+    /// Reads the credential profiles, like [`Store::load_settings`]. Profiles without an id,
+    /// or with a copied one, get a new id.
+    pub fn load_profiles(&self) -> (Vec<CredentialProfile>, Option<String>) {
+        let (file, problem) = read_toml::<CredentialsFile>(&self.credentials_file());
+        let mut profiles = file.profile;
+        ids::ensure_profile_ids(&mut profiles);
+        (profiles, problem)
+    }
+
+    pub fn save_profiles(&self, profiles: &[CredentialProfile]) -> Result<(), StoreError> {
+        write_toml(&self.credentials_file(), &CredentialsFile { profile: profiles.to_vec() })
+    }
+}
+
+/// `credentials.toml`: a list of `[[profile]]` tables.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct CredentialsFile {
+    profile: Vec<CredentialProfile>,
+}
+
+/// Reads a TOML file; the default when it doesn't exist, and the default plus the reason when
+/// it can't be read.
+fn read_toml<T: Default + serde::de::DeserializeOwned>(path: &Path) -> (T, Option<String>) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match toml::from_str::<T>(&text) {
+            Ok(value) => (value, None),
+            Err(e) => (T::default(), Some(error(path, e.message()).to_string())),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (T::default(), None),
+        Err(e) => (T::default(), Some(error(path, e).to_string())),
+    }
+}
+
+fn write_toml<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+    let text = toml::to_string(value).map_err(|e| error(path, e))?;
+    files::write_atomic(path, &text).map_err(|e| error(path, e))
 }
 
 #[cfg(test)]

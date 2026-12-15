@@ -2,17 +2,20 @@
 
 ## Purpose
 
-The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, search, quick-connect parsing, app settings and terminal colours. No GUI toolkit, no external programs.
+The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans, app settings and terminal colours. No GUI toolkit, no external programs.
 
 ## Ownership
 
 - `src/lib.rs`: module list.
-- `src/naming.rs`: every name the app goes by (`DISPLAY_NAME`, `COMMAND`, `APP_ID`), the home, config and cache folders, and `test_dir()`, the one check for a test run (`HOSTDECK_CONFIG_DIR`).
+- `src/naming.rs`: every name the app goes by (`DISPLAY_NAME`, `COMMAND`, `APP_ID`), the home, config and cache folders, `known_hosts()`, `expand_home()`, and `test_dir()`, the one check for a test run (`HOSTDECK_CONFIG_DIR`).
 - `src/model.rs`: `Protocol` (with labels, default ports and which ones open yet), `Settings` (every field optional; `inherit` fills gaps from a folder), `Connection` and `Folder`.
 - `src/tree.rs`: `Tree`, the folder tree: find, add, move, rename and remove folders and connections, and resolve a connection's inherited settings.
+- `src/credentials.rs`: `CredentialProfile` (name, user, key file; never a password) and how a profile fills a connection's gaps.
+- `src/proxy.rs`: `parse()` for proxy addresses (`socks5://`, `http://`, `none`).
+- `src/ssh_plan.rs`: `plan()` turns resolved settings into an `SshPlan`: jump hosts, target, proxy, keepalive, reconnect, and each hop's keyring key; the keyring key names.
 - `src/search.rs`: `search()`: every word must match the name, protocol, address, folder path or tags.
 - `src/quick.rs`: `parse()` turns quick-connect text (`user@host:port`, `rdp://…`, `serial:/dev/…`, `local`) into a connection.
-- `src/app_settings.rs`: `AppSettings` (style, terminal font, scrollback, copy on select), clamped to sane values.
+- `src/app_settings.rs`: `AppSettings` (style, terminal font, scrollback, copy on select, default proxy), clamped to sane values.
 - `src/colours.rs`: the 16-colour terminal palettes for dark and light backgrounds, and `is_light()`.
 
 ## Local Contracts

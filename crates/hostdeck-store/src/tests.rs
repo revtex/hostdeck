@@ -82,3 +82,19 @@ fn settings_round_trip_and_default() {
     assert!(store.load_settings().1.is_some());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn profiles_round_trip_without_secrets() {
+    let store = Store::at(scratch("profiles"));
+    assert!(store.load_profiles().0.is_empty());
+    let mut ops = CredentialProfile::new("Ops");
+    ops.user = Some("ops".into());
+    store.save_profiles(&[ops]).unwrap();
+    let (profiles, problem) = store.load_profiles();
+    assert_eq!((profiles.len(), problem), (1, None));
+    assert_eq!(profiles[0].user.as_deref(), Some("ops"));
+    assert!(!profiles[0].id.is_empty());
+    let text = fs::read_to_string(store.credentials_file()).unwrap();
+    assert!(text.contains("[[profile]]") && !text.contains("password"));
+    fs::remove_dir_all(&store.dir).unwrap();
+}

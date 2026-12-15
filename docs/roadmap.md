@@ -16,7 +16,7 @@ Each milestone ends with something you can use, `scripts/check.sh` passing, and 
 
 ## Testing servers
 
-Protocol tests run against local test servers, never real hosts: OpenSSH, a VNC server, xrdp and a telnet server in containers, and a virtual serial pair from `socat`. The container images are downloads, so they need the user's OK before they are fetched.
+Protocol tests run against local test servers, never real hosts. SSH uses throwaway copies of the installed `sshd` run as the user on high ports of `127.0.0.1`, with scratch host keys and client keys (one copy is the jump host). A VNC server, xrdp and a telnet server will run in containers, and serial uses a virtual pair from `socat`. The container images are downloads, so they need the user's OK before they are fetched.
 
 ## Performance targets
 

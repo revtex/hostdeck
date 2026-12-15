@@ -3,8 +3,11 @@
 
 pub mod app_settings;
 pub mod colours;
+pub mod credentials;
 pub mod model;
 pub mod naming;
+pub mod proxy;
 pub mod quick;
 pub mod search;
+pub mod ssh_plan;
 pub mod tree;

@@ -1,55 +1,9 @@
-//! The settings rows the connection and folder dialogs share, and the dialog frame they sit in
-//! (Cancel and Save in the header). An empty row means "inherit from the folder".
+//! Pieces the connection, folder and profile dialogs share: rows, groups, checks, and the dialog
+//! frame they sit in (Cancel and Save in the header).
 
 use std::rc::Rc;
 
 use adw::prelude::*;
-
-use hostdeck_core::model::Settings;
-
-pub struct SettingsForm {
-    host: adw::EntryRow,
-    port: adw::EntryRow,
-    user: adw::EntryRow,
-    identity_file: adw::EntryRow,
-    jump: adw::EntryRow,
-    command: adw::EntryRow,
-    working_dir: adw::EntryRow,
-}
-
-impl SettingsForm {
-    pub fn new(s: &Settings) -> SettingsForm {
-        SettingsForm {
-            host: entry("Host", s.host.as_deref()),
-            port: entry("Port", s.port.map(|p| p.to_string()).as_deref()),
-            user: entry("User", s.user.as_deref()),
-            identity_file: entry("Private Key File", s.identity_file.as_deref()),
-            jump: entry("Jump Hosts", s.jump.as_deref()),
-            command: entry("Command", s.command.as_deref()),
-            working_dir: entry("Start Folder", s.working_dir.as_deref()),
-        }
-    }
-
-    /// The groups to add to a page: the address, then the rest.
-    pub fn groups(&self, note: &str) -> [adw::PreferencesGroup; 2] {
-        let address = group("Address", note, &[&self.host, &self.port, &self.user]);
-        let more = group("More", "", &[&self.identity_file, &self.jump, &self.command, &self.working_dir]);
-        [address, more]
-    }
-
-    /// The settings as typed, or what is wrong with them.
-    pub fn read(&self) -> Result<Settings, String> {
-        Ok(Settings {
-            host: text(&self.host),
-            port: parse_port(&self.port.text())?,
-            user: text(&self.user),
-            identity_file: text(&self.identity_file),
-            jump: text(&self.jump),
-            command: text(&self.command),
-            working_dir: text(&self.working_dir),
-        })
-    }
-}
 
 pub fn entry(title: &str, value: Option<&str>) -> adw::EntryRow {
     let row = adw::EntryRow::builder().title(title).build();
@@ -57,13 +11,18 @@ pub fn entry(title: &str, value: Option<&str>) -> adw::EntryRow {
     row
 }
 
-pub fn group(title: &str, description: &str, rows: &[&adw::EntryRow]) -> adw::PreferencesGroup {
+pub fn group(title: &str, description: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title(title).build();
     if !description.is_empty() {
         group.set_description(Some(description));
     }
     rows.iter().for_each(|row| group.add(*row));
     group
+}
+
+/// A drop-down row.
+pub fn combo(title: &str, labels: &[&str]) -> adw::ComboRow {
+    adw::ComboRow::builder().title(title).model(&gtk::StringList::new(labels)).build()
 }
 
 /// The row's text, trimmed; `None` when empty.
@@ -81,6 +40,15 @@ pub fn parse_port(text: &str) -> Result<Option<u16>, String> {
         Ok(port) if port > 0 => Ok(Some(port)),
         _ => Err(format!("\u{201c}{text}\u{201d} isn't a port number (1\u{2013}65535)")),
     }
+}
+
+/// Empty means "inherit"; anything else must be a whole number of seconds.
+pub fn parse_seconds(text: &str) -> Result<Option<u32>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    text.parse::<u32>().map(Some).map_err(|_| format!("\u{201c}{text}\u{201d} isn't a number of seconds"))
 }
 
 /// A dialog with Cancel and Save. `save` returns `Err(message)` to keep it open and show why.
@@ -135,5 +103,12 @@ mod tests {
         assert!(parse_port("0").is_err());
         assert!(parse_port("70000").is_err());
         assert!(parse_port("ssh").is_err());
+    }
+
+    #[test]
+    fn seconds_are_checked() {
+        assert_eq!(parse_seconds(""), Ok(None));
+        assert_eq!(parse_seconds(" 0 "), Ok(Some(0)));
+        assert!(parse_seconds("-1").is_err());
     }
 }

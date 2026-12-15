@@ -7,8 +7,9 @@ use adw::prelude::*;
 use hostdeck_core::model::Settings;
 use hostdeck_core::tree::{FolderPath, Tree, TreeError};
 
-use crate::form::{self, SettingsForm};
+use crate::form;
 use crate::items::folder_label;
+use crate::settings_form::SettingsForm;
 use crate::ui::Ui;
 
 /// Which folder the dialog edits.
@@ -65,7 +66,13 @@ fn fields(ui: &Ui, target: &Target) -> Option<Fields> {
         .build();
     parent_row.set_selected(parents.iter().position(|p| *p == parent).unwrap_or(0) as u32);
     let name = form::entry("Name", Some(&name));
-    Some(Fields { path, name, parent: parent_row, parents, form: SettingsForm::new(&settings) })
+    Some(Fields {
+        path,
+        name,
+        parent: parent_row,
+        parents,
+        form: SettingsForm::new(&settings, &state.profiles),
+    })
 }
 
 /// Every folder this one could sit in: not itself, nor anything inside it.

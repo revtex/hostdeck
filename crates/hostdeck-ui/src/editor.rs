@@ -7,8 +7,9 @@ use adw::prelude::*;
 use hostdeck_core::model::{Connection, Protocol};
 use hostdeck_core::tree::FolderPath;
 
-use crate::form::{self, SettingsForm};
+use crate::form;
 use crate::items::folder_label;
+use crate::settings_form::SettingsForm;
 use crate::ui::Ui;
 
 /// Which connection the dialog edits.
@@ -55,23 +56,19 @@ fn starting_point(ui: &Ui, target: &Target) -> Option<(Connection, FolderPath)> 
 fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
     let folders = ui.state.borrow().tree.folder_paths();
     let folder_names: Vec<String> = folders.iter().map(|p| folder_label(p)).collect();
-    let folder_row = combo("Folder", &folder_names.iter().map(String::as_str).collect::<Vec<_>>());
+    let folder_row = form::combo("Folder", &folder_names.iter().map(String::as_str).collect::<Vec<_>>());
     folder_row.set_selected(folders.iter().position(|p| p == folder).unwrap_or(0) as u32);
-    let protocol = combo("Protocol", &Protocol::ALL.map(Protocol::label));
+    let protocol = form::combo("Protocol", &Protocol::ALL.map(Protocol::label));
     protocol.set_selected(base.protocol.index() as u32);
     Fields {
         name: form::entry("Name", Some(&base.name)),
         tags: form::entry("Tags (comma-separated)", Some(&base.tags.join(", "))),
-        form: SettingsForm::new(&base.settings),
+        form: SettingsForm::new(&base.settings, &ui.state.borrow().profiles),
         protocol,
         folder: folder_row,
         folders,
         base,
     }
-}
-
-fn combo(title: &str, labels: &[&str]) -> adw::ComboRow {
-    adw::ComboRow::builder().title(title).model(&gtk::StringList::new(labels)).build()
 }
 
 fn general_group(fields: &Fields) -> adw::PreferencesGroup {

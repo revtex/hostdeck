@@ -1,4 +1,5 @@
-//! What menu items, buttons and keys do: open, duplicate, delete, quick connect, import.
+//! What menu items, buttons and keys do: open, duplicate, delete, quick connect, import, forget
+//! saved passwords.
 
 use std::rc::Rc;
 
@@ -7,10 +8,12 @@ use adw::prelude::*;
 use hostdeck_core::model::Folder;
 use hostdeck_core::naming;
 use hostdeck_core::quick;
+use hostdeck_core::ssh_plan;
 use hostdeck_core::tree::FolderPath;
 use hostdeck_import::ssh_config;
 
 use crate::items::Item;
+use crate::keyring;
 use crate::state::{local_spec, spec_for};
 use crate::tabs;
 use crate::ui::Ui;
@@ -122,6 +125,19 @@ fn remove(ui: &Rc<Ui>, item: &Item) {
 }
 
 /// Adds the hosts in `~/.ssh/config` to the "SSH config" folder, skipping names already there.
+/// Forgets what the keyring holds for a connection: its own password and its key's passphrase.
+/// A credential profile's password stays; it is forgotten from the profile.
+pub fn forget_secrets(ui: &Rc<Ui>, item: Item) {
+    let Item::Connection(id) = item else { return };
+    let state = ui.state.borrow();
+    let Some(spec) = state.spec(&id) else { return };
+    let key_file = state.ssh_plan(&spec).ok().and_then(|plan| plan.target.identity_file);
+    drop(state);
+    let mut keys = vec![ssh_plan::connection_secret(&id)];
+    keys.extend(key_file.as_deref().map(ssh_plan::passphrase_secret));
+    keyring::forget(ui, keys, format!("the saved passwords for {}", spec.title));
+}
+
 pub fn import_ssh(ui: &Rc<Ui>) {
     let path = naming::home().join(".ssh").join("config");
     let text = match std::fs::read_to_string(&path) {

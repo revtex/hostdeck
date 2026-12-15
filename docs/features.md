@@ -11,7 +11,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
 | Local shell terminal | both | done | 2 | VTE runs the user's shell, or a saved command in a saved folder |
-| SSH terminal | both | missing | 3 | Built-in (`russh`), no `ssh` binary needed |
+| SSH terminal | both | done | 3 | Built-in (`russh`), no `ssh` binary needed; resizes, splits, the saved command instead of a shell |
 | SFTP file browser | both | missing | 4 | Beside the terminal, over the same connection |
 | SCP transfers | MobaXterm | won't do | | SFTP covers it; OpenSSH has deprecated the SCP protocol |
 | Telnet | both | missing | 5 | Written in-house |
@@ -33,14 +33,14 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Password, public key, keyboard-interactive (2FA) logins | both | missing | 3 | |
-| SSH agent and OpenSSH certificates | both | missing | 3 | |
+| Password, public key, keyboard-interactive (2FA) logins | both | partial | 3 | All built; key logins tested against local servers, password and keyboard-interactive not yet tested against a server |
+| SSH agent and OpenSSH certificates | both | partial | 3 | Agent keys tested; user certificates (`KEY-cert.pub`) built but not yet tested |
 | FIDO (`sk-`) keys | Termius | partial | 3 | Only through ssh-agent: `russh` has no native support yet |
 | Kerberos / GSSAPI | | missing | later | `russh` has hooks but no mechanism |
-| Host-key check against `~/.ssh/known_hosts`, fingerprint dialog | both | missing | 3 | |
-| Jump hosts, chained | both | missing | 3 | Also for Telnet, RDP and VNC through the gateway (MobaXterm) |
-| SOCKS / HTTP proxy per connection, global default | both | missing | 3 | |
-| Keepalive, keep-alive string, auto-reconnect | both | missing | 3 | |
+| Host-key check against `~/.ssh/known_hosts`, fingerprint dialog | both | done | 3 | Trust and save, or connect once; a changed key is refused with the line to remove. Host certificates aren't accepted yet |
+| Jump hosts, chained | both | partial | 3 | SSH through any number of jump hosts (saved connections or `user@host:port`); a jump host's own jump setting isn't followed. Telnet, RDP and VNC through a gateway come with those protocols |
+| SOCKS / HTTP proxy per connection, global default | both | partial | 3 | SOCKS5 and HTTP CONNECT, per connection or folder and a default in Preferences; no proxy logins yet; tested against fake proxies only |
+| Keepalive, keep-alive string, auto-reconnect | both | partial | 3 | Keepalive (default 30 s) and auto-reconnect done; the keep-alive string is missing |
 | Agent forwarding | both | missing | 4 | |
 | X11 forwarding to the local display | both | missing | 4 | Linux already has an X server (or Xwayland); no built-in X server needed |
 | Local, remote and dynamic (SOCKS) port forwards | both | missing | 4 | |
@@ -83,9 +83,9 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Passwords in the system keyring (Secret Service) | Ásbrú | missing | 3 | GNOME Keyring, KWallet, KeePassXC |
+| Passwords in the system keyring (Secret Service) | Ásbrú | done | 3 | GNOME Keyring, KWallet, KeePassXC; saved only when the user asks, forgotten from the right-click menu |
 | Encrypted vault file with a master password | MobaXterm | missing | 8 | `age` with a passphrase |
-| Credential profiles shared by many connections | Royal TS | missing | 3 | |
+| Credential profiles shared by many connections | Royal TS | done | 3 | User, key file and keyring password; picked per connection or folder |
 | Variables (global and per connection) | Ásbrú | missing | 8 | |
 
 ## Automation

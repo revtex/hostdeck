@@ -11,11 +11,31 @@ repository = "https://github.com/revtex/hostdeck"
 [workspace.dependencies]
 hostdeck-core = { path = "crates/hostdeck-core" }
 hostdeck-import = { path = "crates/hostdeck-import" }
+hostdeck-secrets = { path = "crates/hostdeck-secrets" }
+hostdeck-session = { path = "crates/hostdeck-session" }
+hostdeck-ssh = { path = "crates/hostdeck-ssh" }
 hostdeck-store = { path = "crates/hostdeck-store" }
 hostdeck-ui = { path = "crates/hostdeck-ui" }
 adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
+oo7 = { version = "0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
+# ring, not the default aws-lc-rs: simpler to build, and no OpenSSL-derived code next to GPL code.
+russh = { version = "0.66.1", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "hash-sha1",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-encryption",
+    "key-rsa",
+] }
 serde = { version = "1", features = ["derive"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml = "1"
 vte = { package = "vte4", version = "0.10" }
 

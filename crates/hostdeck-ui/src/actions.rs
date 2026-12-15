@@ -36,7 +36,7 @@ const SIMPLE: [Entry<Simple>; 9] = [
 ];
 
 /// Actions on one sidebar item, given as the action's string target.
-const ON_ITEM: [Entry<OnItem>; 6] = [
+const ON_ITEM: [Entry<OnItem>; 7] = [
     ("item-open", open_item),
     ("item-edit", edit_item),
     ("item-duplicate", |ui, item| {
@@ -45,6 +45,7 @@ const ON_ITEM: [Entry<OnItem>; 6] = [
         }
     }),
     ("item-delete", commands::delete),
+    ("item-forget-secrets", commands::forget_secrets),
     ("item-new-connection", |ui, item| {
         if let Item::Folder(path) = item {
             editor::edit(ui, editor::Target::New(path));

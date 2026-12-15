@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
+use hostdeck_core::model::Protocol;
+
 use crate::items::protocol_icon;
 use crate::panes;
 use crate::state::Spec;
@@ -69,7 +71,7 @@ pub fn open(ui: &Rc<Ui>, spec: &Spec) {
     page.set_title(&spec.title);
     page.set_icon(Some(&gtk::gio::ThemedIcon::new(protocol_icon(spec.protocol))));
     ui.tabs.set_selected_page(&page);
-    terminal::spawn_local(&terminal, spec);
+    start(ui, &terminal, spec);
     terminal.grab_focus();
 }
 
@@ -78,6 +80,14 @@ pub fn open(ui: &Rc<Ui>, spec: &Spec) {
 pub struct PaneHost {
     pub window: adw::ApplicationWindow,
     pub view: adw::TabView,
+}
+
+/// Runs `spec` in a new pane's terminal.
+fn start(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
+    match spec.protocol {
+        Protocol::Ssh => crate::ssh_pane::open(ui, terminal, spec),
+        _ => terminal::spawn_local(terminal, spec),
+    }
 }
 
 impl PaneHost {
@@ -98,7 +108,7 @@ impl PaneHost {
         let Some(spec) = ui.spec_of(&old) else { return };
         let new = ui.new_pane(&spec);
         panes::split(old.upcast_ref(), new.upcast_ref(), orientation);
-        terminal::spawn_local(&new, &spec);
+        start(ui, &new, &spec);
         new.grab_focus();
     }
 

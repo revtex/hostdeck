@@ -35,6 +35,24 @@ pub fn cache_dir() -> PathBuf {
     }
 }
 
+/// `path` with a leading `~/` replaced by the home folder.
+pub fn expand_home(path: &str) -> PathBuf {
+    match path.strip_prefix("~/") {
+        Some(rest) => home().join(rest),
+        None if path == "~" => home(),
+        None => PathBuf::from(path),
+    }
+}
+
+/// The SSH known-hosts file Hostdeck checks and adds to: OpenSSH's own, so both agree on
+/// which hosts are trusted. A test run uses one in its own folder.
+pub fn known_hosts() -> PathBuf {
+    match test_dir() {
+        Some(dir) => dir.join("known_hosts"),
+        None => home().join(".ssh").join("known_hosts"),
+    }
+}
+
 /// An XDG base folder: `var` when it is absolute, otherwise `~/<fallback>`.
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     absolute(std::env::var_os(var)).unwrap_or_else(|| home().join(fallback))
@@ -61,6 +79,13 @@ mod tests {
         assert_eq!(absolute(Some("".into())), None);
         assert_eq!(absolute(Some("scratch".into())), None);
         assert_eq!(absolute(Some("/tmp/x".into())), Some(PathBuf::from("/tmp/x")));
+    }
+
+    #[test]
+    fn tilde_means_home() {
+        assert_eq!(expand_home("~/.ssh/k"), home().join(".ssh/k"));
+        assert_eq!(expand_home("~"), home());
+        assert_eq!(expand_home("/etc/k"), PathBuf::from("/etc/k"));
     }
 
     #[test]

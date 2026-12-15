@@ -92,7 +92,7 @@ fn split_scheme(text: &str) -> Result<(Protocol, &str), QuickError> {
 }
 
 /// `[user@]host[:port]`, with IPv6 hosts in brackets. A trailing `/` is ignored.
-fn parse_address(text: &str) -> Result<Settings, QuickError> {
+pub(crate) fn parse_address(text: &str) -> Result<Settings, QuickError> {
     let text = text.trim_end_matches('/');
     let (user, hostport) = match text.rsplit_once('@') {
         Some((user, rest)) => (Some(user.to_string()), rest),

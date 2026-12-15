@@ -1,8 +1,10 @@
-//! What the window works on: the connection tree, the app settings and the store that keeps
-//! them on disk. Shared by the window's parts as `Rc<RefCell<State>>`.
+//! What the window works on: the connection tree, credential profiles, the app settings and the
+//! store that keeps them on disk. Shared by the window's parts as `Rc<RefCell<State>>`.
 
 use hostdeck_core::app_settings::AppSettings;
+use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::{Connection, Protocol, Settings};
+use hostdeck_core::ssh_plan::{self, Context, SshPlan, Target};
 use hostdeck_core::tree::{FolderPath, Tree};
 use hostdeck_store::Store;
 
@@ -10,6 +12,7 @@ pub struct State {
     pub store: Store,
     pub tree: Tree,
     pub settings: AppSettings,
+    pub profiles: Vec<CredentialProfile>,
 }
 
 /// The state as read at start-up, and what couldn't be read.
@@ -21,6 +24,8 @@ pub struct Loaded {
 /// What a terminal pane runs, so a split can start the same thing again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
+    /// The saved connection's id; `None` for quick connect and local shells.
+    pub id: Option<String>,
     pub title: String,
     pub protocol: Protocol,
     /// The connection's settings with everything inherited filled in.
@@ -32,9 +37,10 @@ impl State {
     pub fn load(store: Store) -> Loaded {
         let loaded = store.load_tree();
         let (settings, settings_problem) = store.load_settings();
+        let (profiles, profiles_problem) = store.load_profiles();
         let mut problems = loaded.problems;
-        problems.extend(settings_problem);
-        Loaded { state: State { store, tree: loaded.tree, settings }, problems }
+        problems.extend(settings_problem.into_iter().chain(profiles_problem));
+        Loaded { state: State { store, tree: loaded.tree, settings, profiles }, problems }
     }
 
     /// The spec for opening a saved connection.
@@ -52,6 +58,23 @@ impl State {
         self.store.save_settings(&self.settings).map_err(|e| e.to_string())
     }
 
+    pub fn save_profiles(&self) -> Result<(), String> {
+        self.store.save_profiles(&self.profiles).map_err(|e| e.to_string())
+    }
+
+    /// What an SSH pane has to do for `spec`, or what is missing.
+    pub fn ssh_plan(&self, spec: &Spec) -> Result<SshPlan, String> {
+        let context = Context {
+            tree: &self.tree,
+            profiles: &self.profiles,
+            default_proxy: self.settings.proxy.as_deref(),
+        };
+        ssh_plan::plan(
+            &context,
+            &Target { id: spec.id.as_deref(), name: &spec.title, settings: &spec.settings },
+        )
+    }
+
     /// The folder a connection is in, or the top.
     pub fn folder_of(&self, id: &str) -> FolderPath {
         self.tree.find(id).map(|(path, _)| path).unwrap_or_default()
@@ -60,12 +83,17 @@ impl State {
 
 /// The spec for a connection whose settings are already resolved.
 pub fn spec_for(connection: &Connection, settings: &Settings) -> Spec {
-    Spec { title: connection.name.clone(), protocol: connection.protocol, settings: settings.clone() }
+    Spec {
+        id: Some(connection.id.clone()).filter(|id| !id.is_empty()),
+        title: connection.name.clone(),
+        protocol: connection.protocol,
+        settings: settings.clone(),
+    }
 }
 
 /// A local shell with no settings.
 pub fn local_spec() -> Spec {
-    Spec { title: "Local shell".into(), protocol: Protocol::Local, settings: Settings::default() }
+    Spec { id: None, title: "Local shell".into(), protocol: Protocol::Local, settings: Settings::default() }
 }
 
 #[cfg(test)]
@@ -82,8 +110,11 @@ mod tests {
         let mut c = Connection::new("shell", Protocol::Local);
         c.id = "1".into();
         tree.add_connection(&folder, c).unwrap();
-        let state = State { store: Store::at("/nonexistent".into()), tree, settings: AppSettings::default() };
+        let store = Store::at("/nonexistent".into());
+        let state = State { store, tree, settings: AppSettings::default(), profiles: Vec::new() };
         let spec = state.spec("1").unwrap();
+        assert_eq!(spec.id.as_deref(), Some("1"));
+        assert!(state.ssh_plan(&spec).unwrap_err().contains("no host"));
         assert_eq!((spec.title.as_str(), spec.settings.working_dir.as_deref()), ("shell", Some("/srv")));
         assert_eq!(state.folder_of("1"), folder);
         assert_eq!(state.folder_of("2"), FolderPath::new());
