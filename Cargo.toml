@@ -10,11 +10,13 @@ repository = "https://github.com/revtex/hostdeck"
 
 [workspace.dependencies]
 hostdeck-core = { path = "crates/hostdeck-core" }
+hostdeck-ftp = { path = "crates/hostdeck-ftp" }
 hostdeck-import = { path = "crates/hostdeck-import" }
 hostdeck-secrets = { path = "crates/hostdeck-secrets" }
 hostdeck-session = { path = "crates/hostdeck-session" }
 hostdeck-ssh = { path = "crates/hostdeck-ssh" }
 hostdeck-store = { path = "crates/hostdeck-store" }
+hostdeck-term = { path = "crates/hostdeck-term" }
 hostdeck-ui = { path = "crates/hostdeck-ui" }
 adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
@@ -35,6 +37,13 @@ russh = { version = "0.66.1", default-features = false, features = [
     "key-rsa",
 ] }
 serde = { version = "1", features = ["derive"] }
+# FTP and FTPS for the file browser, on tokio with rustls using ring (like russh); `deprecated`
+# only unlocks implicit FTPS (port 990), which old servers still use.
+suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-rustls-ring", "deprecated"] }
+# The system's trusted certificates, for checking FTPS servers.
+rustls-native-certs = "0.8"
+# Serial ports; libudev is left off, so ports are listed from /dev instead.
+serialport = { version = "4.10.1", default-features = false }
 # SFTP over a russh channel; the optional async-trait feature is left off.
 russh-sftp = { version = "4.0.0", default-features = false }
 tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }

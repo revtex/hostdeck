@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::remote_files::RemoteFiles;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use hostdeck_core::remote_path;
-use hostdeck_ssh::{Failure, Files};
 
 use crate::files_view::{self, off_thread};
 use crate::transfers::{self, Job, Way};
@@ -71,7 +71,7 @@ fn home(ui: &Rc<Ui>) {
         let job = async move { browsing.files.home().await };
         match off_thread(&weak, job).await {
             Some((ui, Ok(dir))) => files_view::go(&ui, dir),
-            Some((ui, Err(failure))) => ui.toast(&failure.0),
+            Some((ui, Err(why))) => ui.toast(&why),
             None => {}
         }
     });
@@ -80,16 +80,16 @@ fn home(ui: &Rc<Ui>) {
 /// Runs a change on the server in the folder shown, then lists it again; a failure is a toast.
 fn change<F, Fut>(ui: &Rc<Ui>, job: F)
 where
-    F: FnOnce(Arc<Files>, String) -> Fut,
-    Fut: Future<Output = Result<(), Failure>> + Send + 'static,
+    F: FnOnce(Arc<RemoteFiles>, String) -> Fut,
+    Fut: Future<Output = Result<(), String>> + Send + 'static,
 {
     let Some(browsing) = ui.files.browsing() else { return };
     let work = job(browsing.files, browsing.dir);
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let Some((ui, done)) = off_thread(&weak, work).await else { return };
-        if let Err(failure) = done {
-            ui.toast(&failure.0);
+        if let Err(why) = done {
+            ui.toast(&why);
         }
         files_view::reload(&ui);
     });

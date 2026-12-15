@@ -32,9 +32,17 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - Credential profiles (Preferences → Connections) hold a user name, key file and password that many connections can share. They're kept in `~/.config/hostdeck/credentials.toml`, with the password in the keyring.
 - When a session ends, press Enter in its pane to connect again. With Reconnect on, a dropped connection comes back by itself.
 
+### Other connections
+
+- **Telnet** opens a terminal on the host's port (23 unless set). The window size and terminal type are sent to the server.
+- **Serial** puts the device in Host (`/dev/ttyUSB0`, or a `/dev/serial/by-id/…` name); the button beside it lists the ports found. Speed, line format (`8N1`) and flow control are under Serial Line. To use a port without root, be in the group that owns it (`uucp` on Arch, `dialout` on Debian and Ubuntu).
+- **Mosh** logs in with the built-in SSH, starts `mosh-server` there and hands over to your `mosh-client`. It doesn't go through jump hosts or proxies.
+- **Docker** runs `docker exec` in the container named in Host; **Kubernetes** runs `kubectl exec` in the pod named in Host, with the namespace, context and container under Kubernetes. Both start bash when the container has it, otherwise sh, unless you set a Command.
+- **FTP** opens in the Files page instead of a tab. Encryption is FTPS with explicit TLS unless you choose implicit TLS or none; the server's certificate must be trusted by this computer.
+
 ### Files and tunnels
 
-- The **Files** page at the bottom of the sidebar shows the server of the SSH terminal you last clicked in, over SFTP on the same login. Each row's menu downloads, renames or deletes; the header makes folders and uploads. Drop files on the list to upload them. Transfers show under the list with progress and a cancel button.
+- The **Files** page at the bottom of the sidebar shows the server of the SSH terminal you last clicked in, over SFTP on the same login, or the FTP connection you opened last. Each row's menu downloads, renames or deletes; the header makes folders and uploads. Drop files on the list to upload them. Transfers show under the list with progress and a cancel button.
 - Click a file to edit it in your usual app for its type; every save goes back to the server. The copy stays in `~/.cache/hostdeck/edit/` while Hostdeck runs.
 - The target button follows the terminal's folder, when the remote shell reports it (many shells do through OSC 7; for others add `printf '\e]7;file://%s%s\a' "$HOSTNAME" "$PWD"` to the prompt).
 - **Tunnels** (main menu) are saved with an SSH connection: Local (a port here reaches a host the server can reach), Remote (a port on the server reaches a host here) or SOCKS proxy. Each one's switch opens its own connection, so it keeps running when you close terminals.
@@ -55,15 +63,15 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 
 ## Helper programs
 
-Hostdeck has SSH, SFTP, Telnet, serial, VNC and RDP built in. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
+Hostdeck has SSH, SFTP, FTP, Telnet and serial built in, with VNC and RDP to come. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
 
 | Program | Needed for | Status |
 | --- | --- | --- |
 | an X server (`DISPLAY`) | X11 forwarding | done |
 | an SSH agent (`SSH_AUTH_SOCK`) | agent forwarding, agent logins | done |
-| `mosh-client` | Mosh connections | planned |
-| `docker` | Docker container terminals | planned |
-| `kubectl` | Kubernetes pod terminals | planned |
+| `mosh-client` | Mosh connections | done |
+| `docker` | Docker container terminals | done |
+| `kubectl` | Kubernetes pod terminals | done |
 | `xfreerdp` (FreeRDP 3, X11) | "Open in FreeRDP" for RDP features the built-in client lacks | planned |
 
 ## Development

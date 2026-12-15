@@ -1,6 +1,7 @@
 //! The Files page of the sidebar: the folders of the SSH terminal last clicked in, over its own
-//! connection (an SFTP channel beside the shell). It can follow the terminal's folder when the
-//! remote shell reports it (OSC 7). What can be done with files lives in `files_actions`.
+//! connection (an SFTP channel beside the shell), or of an FTP connection opened from the
+//! sidebar (`ftp_open`). It can follow an SSH terminal's folder when the remote shell reports it
+//! (OSC 7). What can be done with files lives in `files_actions`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -9,10 +10,12 @@ use std::sync::Arc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use hostdeck_core::remote_path;
-use hostdeck_ssh::{Entry, Files, Link};
+use hostdeck_session::files::Entry;
+use hostdeck_ssh::Link;
 use vte::prelude::*;
 
 use crate::edit_remote::RemoteFile;
+use crate::remote_files::RemoteFiles;
 use crate::transfers::Transfers;
 use crate::ui::Ui;
 
@@ -26,7 +29,7 @@ pub struct FilesView {
     pub(crate) list: gtk::ListBox,
     stack: gtk::Stack,
     follow: gtk::ToggleButton,
-    /// The pane being browsed (or being connected to).
+    /// The source being browsed or connected to: a pane's name, or `ftp:` and a connection.
     wanted: RefCell<Option<String>>,
     current: RefCell<Option<Browsing>>,
     entries: RefCell<Vec<Entry>>,
@@ -35,11 +38,12 @@ pub struct FilesView {
     edits_opened: Cell<u64>,
 }
 
-/// What the browser shows: a pane's files, and the folder.
+/// What the browser shows: a source's files, and the folder.
 #[derive(Clone)]
 pub struct Browsing {
+    /// The pane's name, or `ftp:` and the connection.
     pub pane: String,
-    pub files: Arc<Files>,
+    pub files: Arc<RemoteFiles>,
     pub dir: String,
 }
 
@@ -119,6 +123,19 @@ impl FilesView {
         self.entries.borrow().iter().find(|e| e.name == name).cloned()
     }
 
+    /// Starts connecting to `source`, and shows the page; until it is ready the header says so.
+    pub fn want(&self, source: &str, title: &str) {
+        self.wanted.replace(Some(source.to_string()));
+        self.title.set_subtitle(&format!("Connecting to {title}\u{2026}"));
+        let stack = self.widget.ancestor(adw::ViewStack::static_type()).and_downcast::<adw::ViewStack>();
+        stack.inspect(|s| s.set_visible_child(&self.widget));
+    }
+
+    /// Whether `source` is still the one wanted.
+    pub fn wants(&self, source: &str) -> bool {
+        self.wanted.borrow().as_deref() == Some(source)
+    }
+
     /// The pane's connection ended or the pane closed: stop browsing it.
     pub fn pane_gone(&self, pane: &str) {
         if self.wanted.borrow().as_deref() == Some(pane) {
@@ -167,8 +184,8 @@ fn pages(list: &gtk::ListBox) -> gtk::Stack {
 fn no_session() -> adw::StatusPage {
     adw::StatusPage::builder()
         .icon_name("folder-remote-symbolic")
-        .title("No SSH Session")
-        .description("Click in a connected SSH terminal to browse its files here.")
+        .title("Nothing to Browse")
+        .description("Click in a connected SSH terminal, or open an FTP connection, to browse files here.")
         .css_classes(["compact"])
         .build()
 }
@@ -202,27 +219,34 @@ pub fn folder_changed(ui: &Rc<Ui>, terminal: &vte::Terminal) {
 
 fn attach(ui: &Rc<Ui>, terminal: &vte::Terminal) {
     let pane = terminal.widget_name().to_string();
-    let Some(link) = ui.ssh.files_link(&pane).filter(Link::is_connected) else { return };
+    let Some(link) = ui.sessions.files_link(&pane).filter(Link::is_connected) else { return };
     ui.files.wanted.replace(Some(pane.clone()));
     let title = ui.spec_of(terminal).map(|s| s.title).unwrap_or_default();
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let Some((ui, opened)) = off_thread(&weak, opening(link)).await else { return };
-        if ui.files.wanted.borrow().as_deref() != Some(pane.as_str()) {
-            return;
-        }
         match opened {
             Ok((files, dir)) => {
-                ui.files.title.set_subtitle(&title);
-                ui.files.current.replace(Some(Browsing { pane, files: Arc::new(files), dir: dir.clone() }));
-                go(&ui, dir);
+                let files = Arc::new(RemoteFiles::Sftp(files));
+                browse(&ui, (title, Browsing { pane, files, dir }));
             }
             Err(why) => ui.toast(&format!("Can\u{2019}t browse files: {why}")),
         }
     });
 }
 
-async fn opening(link: Link) -> Result<(Files, String), String> {
+/// Shows a source that has just connected, if it is still the one wanted.
+pub fn browse(ui: &Rc<Ui>, (title, browsing): (String, Browsing)) {
+    if !ui.files.wants(&browsing.pane) {
+        return;
+    }
+    ui.files.title.set_subtitle(&title);
+    let dir = browsing.dir.clone();
+    ui.files.current.replace(Some(browsing));
+    go(ui, dir);
+}
+
+async fn opening(link: Link) -> Result<(hostdeck_ssh::Files, String), String> {
     let files = link.files().await.map_err(|f| f.0)?;
     let home = files.home().await.map_err(|f| f.0)?;
     Ok((files, home))
@@ -245,7 +269,7 @@ pub fn go(ui: &Rc<Ui>, dir: String) {
     let listing = dir.clone();
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let job = async move { files.list(&listing).await.map_err(|f| f.0) };
+        let job = async move { files.list(&listing).await };
         let Some((ui, listed)) = off_thread(&weak, job).await else { return };
         match listed {
             Ok(entries) => show(&ui, (Browsing { dir, ..browsing }, entries)),

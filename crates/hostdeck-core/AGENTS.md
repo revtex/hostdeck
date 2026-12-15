@@ -2,19 +2,23 @@
 
 ## Purpose
 
-The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans, saved tunnels, remote paths, app settings and terminal colours. No GUI toolkit, no external programs.
+The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick-connect parsing, proxy addresses, SSH, Telnet, serial and FTP plans, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings and terminal colours. No GUI toolkit, no external programs.
 
 ## Ownership
 
 - `src/lib.rs`: module list.
 - `src/naming.rs`: every name the app goes by (`DISPLAY_NAME`, `COMMAND`, `APP_ID`), the home, config and cache folders, `known_hosts()`, `expand_home()`, and `test_dir()`, the one check for a test run (`HOSTDECK_CONFIG_DIR`).
-- `src/model.rs`: `Protocol` (with labels, default ports and which ones open yet), `Settings` (every field optional; `inherit` fills gaps from a folder), `Connection` and `Folder`.
+- `src/model.rs`: `Protocol` (with labels, default ports and which ones open yet), `Settings` (every field optional, including the serial, Kubernetes and FTP ones; `inherit` fills gaps from a folder), `Connection` and `Folder`.
 - `src/tree.rs`: `Tree`, the folder tree: find, add, move, rename and remove folders and connections, and resolve a connection's inherited settings.
 - `src/tunnel.rs`: `Tunnel` (local, remote or dynamic; listen and target addresses), their parsers, and the saved tunnels across the tree (`all`, `owners`, `put`, `remove`).
 - `src/remote_path.rs`: paths on the server (`join`, `parent`, `name`, `check_name`) and `from_uri` for the folder a shell reports (OSC 7).
 - `src/credentials.rs`: `CredentialProfile` (name, user, key file; never a password) and how a profile fills a connection's gaps.
 - `src/proxy.rs`: `parse()` for proxy addresses (`socks5://`, `http://`, `none`).
-- `src/ssh_plan.rs`: `plan()` turns resolved settings into an `SshPlan`: jump hosts, target, proxy, keepalive, reconnect, and each hop's keyring key, X11 and agent forwarding; the keyring key names.
+- `src/ssh_plan.rs`: `plan()` turns resolved settings into an `SshPlan`: jump hosts, target, proxy, keepalive, reconnect, and each hop's keyring key, X11 and agent forwarding; the keyring key names; `endpoint()`, a login's host, port, user and keyring key (FTP uses it too).
+- `src/term_plan.rs`: `TelnetPlan` and `SerialPlan` (speed, line format such as `8N1`, flow control and its choices) from settings.
+- `src/ftp_plan.rs`: `FtpPlan` (host, port, user, encryption and its choices, keyring key) from settings.
+- `src/exec.rs`: the `docker exec` and `kubectl exec` command lines, starting bash when the container has it.
+- `src/mosh.rs`: the `mosh-server` command, parsing its `MOSH CONNECT` line, the `mosh-client` command, and refusing jump hosts and proxies.
 - `src/search.rs`: `search()`: every word must match the name, protocol, address, folder path or tags.
 - `src/quick.rs`: `parse()` turns quick-connect text (`user@host:port`, `rdp://…`, `serial:/dev/…`, `local`) into a connection.
 - `src/app_settings.rs`: `AppSettings` (style, terminal font, scrollback, copy on select, default proxy), clamped to sane values.

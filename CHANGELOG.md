@@ -33,3 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Edit-in-place: opening a remote file opens it in the desktop's app for its type and uploads every save.
 - Tunnels manager (main menu → Tunnels): saved local, remote and SOCKS tunnels per SSH connection, each switched on and off on its own, with why one stopped.
 - X11 and agent forwarding, switched on per connection or folder (off by default).
+- Telnet terminals, with window size and terminal type sent to the server.
+- Serial terminals with speed, line format and flow control, a list of the ports found, and clear messages when a device is missing, busy or not allowed.
+- Mosh connections: the built-in SSH starts `mosh-server` and hands over to the local `mosh-client`.
+- Docker and Kubernetes terminals (`docker exec`, `kubectl exec` with namespace, context and container); a missing program or a failed exec says why and waits for Enter.
+- FTP and FTPS (explicit or implicit TLS) in the Files page, with the same folder actions, transfers and edit-in-place as SFTP.
+- The connection dialog shows only the settings the chosen protocol uses, and names the Host row for it (device, container, pod).

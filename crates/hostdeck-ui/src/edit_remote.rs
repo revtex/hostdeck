@@ -12,7 +12,9 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use hostdeck_core::{naming, remote_path};
-use hostdeck_ssh::{Files, Transfer};
+use hostdeck_session::files::{Progress, Transfer};
+
+use crate::remote_files::RemoteFiles;
 
 use crate::files_view::off_thread;
 use crate::transfers::{self, Job, Way};
@@ -50,7 +52,7 @@ pub fn clean_up_stale() {
 
 /// A file on a server, reached through the browser's SFTP session.
 pub struct RemoteFile {
-    pub files: Arc<Files>,
+    pub files: Arc<RemoteFiles>,
     pub path: String,
 }
 
@@ -90,7 +92,7 @@ fn launch(ui: &Ui, local: &Path) {
 /// What a watch uploads, and where to.
 #[derive(Clone)]
 struct Watched {
-    files: Arc<Files>,
+    files: Arc<RemoteFiles>,
     remote: String,
     local: PathBuf,
 }
@@ -135,15 +137,13 @@ fn upload(ui: &Rc<Ui>, watched: Watched) {
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let job = async move {
-            let progress = hostdeck_ssh::Progress::default();
+            let progress = Progress::default();
             let transfer = Transfer { remote: &watched.remote, local: &watched.local, progress: &progress };
             watched.files.upload(&transfer).await
         };
         match off_thread(&weak, job).await {
             Some((ui, Ok(()))) => ui.toast(&format!("Saved {name} on the server")),
-            Some((ui, Err(failure))) => {
-                ui.toast(&format!("Couldn\u{2019}t save {name} on the server: {}", failure.0))
-            }
+            Some((ui, Err(why))) => ui.toast(&format!("Couldn\u{2019}t save {name} on the server: {why}")),
             None => {}
         }
     });

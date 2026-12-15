@@ -4,12 +4,16 @@
 pub mod app_settings;
 pub mod colours;
 pub mod credentials;
+pub mod exec;
+pub mod ftp_plan;
 pub mod model;
+pub mod mosh;
 pub mod naming;
 pub mod proxy;
 pub mod quick;
 pub mod remote_path;
 pub mod search;
 pub mod ssh_plan;
+pub mod term_plan;
 pub mod tree;
 pub mod tunnel;

@@ -50,7 +50,7 @@ impl Protocol {
 
     /// Whether this version of Hostdeck can open it yet.
     pub fn is_available(self) -> bool {
-        matches!(self, Protocol::Local | Protocol::Ssh)
+        !matches!(self, Protocol::Rdp | Protocol::Vnc)
     }
 
     /// Its place in [`Protocol::ALL`].
@@ -114,6 +114,27 @@ pub struct Settings {
     /// Let the server use this computer's SSH agent (SSH).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub forward_agent: Option<bool>,
+    /// Bits per second (serial).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baud: Option<u32>,
+    /// Data bits, parity and stop bits, such as `8N1` (serial).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serial_format: Option<String>,
+    /// `none`, `hardware` (RTS/CTS) or `software` (XON/XOFF) (serial).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow_control: Option<String>,
+    /// The namespace of the pod (Kubernetes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    /// The kubeconfig context to use (Kubernetes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kube_context: Option<String>,
+    /// The container in the pod (Kubernetes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// Encryption for FTP: `explicit` (the default), `implicit` or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ftp_security: Option<String>,
 }
 
 impl Settings {
@@ -133,6 +154,13 @@ impl Settings {
             reconnect: self.reconnect.or(parent.reconnect),
             x11: self.x11.or(parent.x11),
             forward_agent: self.forward_agent.or(parent.forward_agent),
+            baud: self.baud.or(parent.baud),
+            serial_format: self.serial_format.clone().or_else(|| parent.serial_format.clone()),
+            flow_control: self.flow_control.clone().or_else(|| parent.flow_control.clone()),
+            namespace: self.namespace.clone().or_else(|| parent.namespace.clone()),
+            kube_context: self.kube_context.clone().or_else(|| parent.kube_context.clone()),
+            container: self.container.clone().or_else(|| parent.container.clone()),
+            ftp_security: self.ftp_security.clone().or_else(|| parent.ftp_security.clone()),
         }
     }
 }
@@ -223,7 +251,7 @@ mod tests {
         assert_eq!(Protocol::Rdp.default_port(), Some(3389));
         assert_eq!(Protocol::Local.default_port(), None);
         assert!(Protocol::ALL.iter().enumerate().all(|(i, p)| p.index() == i));
-        assert!(Protocol::Local.is_available() && Protocol::Ssh.is_available());
+        assert!(Protocol::Local.is_available() && Protocol::Telnet.is_available());
         assert!(!Protocol::Rdp.is_available());
     }
 

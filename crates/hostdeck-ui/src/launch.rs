@@ -26,6 +26,14 @@ pub fn working_dir(settings: &Settings, home: &Path) -> PathBuf {
     }
 }
 
+/// How a helper program ended, from the wait status the terminal reports.
+pub fn ended_text(label: &str, status: i32) -> String {
+    match status & 0x7f {
+        0 => format!("{label} ended with exit status {}", (status >> 8) & 0xff),
+        signal => format!("{label} was stopped by signal {signal}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +52,12 @@ mod tests {
         assert_eq!(local_argv(&with(Some("htop"), None), Some("/bin/zsh")), ["/bin/zsh", "-c", "htop"]);
         assert_eq!(local_argv(&with(Some("  "), None), None), ["/bin/sh"]);
         assert_eq!(local_argv(&with(None, None), Some("zsh")), ["/bin/sh"]);
+    }
+
+    #[test]
+    fn endings_are_described() {
+        assert_eq!(ended_text("Docker", 1 << 8), "Docker ended with exit status 1");
+        assert_eq!(ended_text("Mosh", 9), "Mosh was stopped by signal 9");
     }
 
     #[test]

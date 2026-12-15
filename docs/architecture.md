@@ -6,13 +6,15 @@ Each component owns the paths listed (folders or files) and may use only the com
 
 | Component | Paths | Owns | Depends on |
 | --- | --- | --- | --- |
-| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
+| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial and FTP plans, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
 | `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`) into connections | `hostdeck-core` |
 | `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, credential profiles, app settings, new ids | `hostdeck-core` |
 | `hostdeck-secrets` | `crates/hostdeck-secrets` | passwords and passphrases in the Secret Service keyring (a keyring file in test runs) | `hostdeck-core` |
-| `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, closing | nothing |
-| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals, dialogs and SSH prompts, the files page and transfer queue, edit-in-place, the tunnels manager, theming | `hostdeck-core`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store` |
+| `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, handing over to a local program, closing; the file types and copy loops SFTP and FTP share | nothing |
+| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding, starting `mosh-server` | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-term` | `crates/hostdeck-term` | terminals over a byte stream: Telnet (protocol written in-house) and serial ports | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ftp` | `crates/hostdeck-ftp` | the FTP and FTPS file browser's session | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term` |
 | `hostdeck-app` | `crates/hostdeck-app` | the binary: command line, starts the UI | `hostdeck-core`, `hostdeck-ui` |
 
 ### Planned components
@@ -26,9 +28,9 @@ The table above holds only what exists, because the check fails on paths that do
 | `hostdeck-import` | Parsers from `~/.ssh/config`, Ásbrú, MobaXterm, Remmina and PuTTY into the model | `hostdeck-core` |
 | `hostdeck-store` | The TOML files on disk, folder layout, file watching, settings | `hostdeck-core` |
 | `hostdeck-secrets` | One secrets interface with two backends: Secret Service and the encrypted vault | `hostdeck-core` |
-| `hostdeck-session` | The session interfaces: byte-stream sessions (terminals), desktop sessions (frames out, input in) and file sessions; lifecycle events | `hostdeck-core` |
+| `hostdeck-session` | The session interfaces: byte-stream sessions (terminals), desktop sessions (frames out, input in) and file sessions; lifecycle events | nothing |
 | `hostdeck-ssh` | SSH connect and login, host keys, jump hosts, shells, SFTP, tunnels, X11 and agent forwarding, Mosh start-up | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-term` | Telnet, serial, Docker and Kubernetes exec, the Mosh client | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-term` | Telnet and serial | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ftp` | FTP and FTPS file sessions | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-vnc` | RFB client and decoders | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-rdp` | IronRDP glue and the FreeRDP fallback launcher | `hostdeck-core`, `hostdeck-session` |
@@ -75,9 +77,21 @@ Saved tunnels belong to an SSH connection (`[[tunnel]]` in its file). Switching 
 
 Both are switched on per connection (Settings, inherited through folders), off by default. The shell's channel asks for them before the shell starts. X11 uses a fresh fake cookie for the server; each incoming X11 channel's cookie is checked and swapped for the real one from `XAUTHORITY` before it is joined to the local display. Agent channels are joined to `SSH_AUTH_SOCK`. A helper that is missing (no `DISPLAY`, no agent) gives a status line, not an error.
 
-### Other protocols (later milestones)
+### Telnet and serial (now)
 
-Telnet, serial, RDP, VNC and file sessions follow the same pattern: the protocol crate runs on the runtime and exchanges only messages with the window. Desktop frames are uploaded as GTK textures, changed rectangles only.
+`hostdeck-term` runs them like SSH: a session on the runtime, bytes and resizes through `hostdeck-session`. Telnet agrees to binary, echo and suppress-go-ahead, and sends the terminal type and window size. A serial port is read on its own blocking thread with a short timeout; an unplugged device ends the session with a message, and Enter opens it again.
+
+### Mosh, Docker and Kubernetes (now)
+
+These run a local program in the pane's VTE terminal. For Mosh, `hostdeck-ssh` logs in with the usual plan, runs `mosh-server new` on an exec channel, reads its `MOSH CONNECT port key` line and sends `Event::Handoff`; the pane then runs `mosh-client` with the key in `MOSH_KEY` (never on the command line). Docker and Kubernetes start `docker exec -it` or `kubectl exec -it` straight away, with arguments built in core. A missing program, or a program that exits with an error, leaves a message and waits for Enter; a clean exit closes the pane.
+
+### FTP (now)
+
+An FTP connection has no terminal: opening it shows the Files page, which connects with `hostdeck-ftp` and asks for the password through the same dialogs as SSH. The page holds its source as `RemoteFiles` (SFTP or FTP), so listing, folder actions, transfers and edit-in-place are shared. The FTP control connection is behind a lock, so its operations run one at a time.
+
+### RDP and VNC (later milestones)
+
+Desktop sessions follow the same pattern: the protocol crate runs on the runtime and exchanges only messages with the window. Desktop frames are uploaded as GTK textures, changed rectangles only.
 
 ## Decisions
 
@@ -86,7 +100,8 @@ Telnet, serial, RDP, VNC and file sessions follow the same pattern: the protocol
 - **SSH built in with `russh`**, over running the system `ssh`. One connection serves the terminal, the SFTP browser and the tunnels, and the app controls prompts and host keys itself. The cost is no native FIDO keys (only through ssh-agent) and no Kerberos yet. Both are in features.md.
 - **RDP and VNC drawn natively in tabs (IronRDP, an RFB client based on `vnc-rs`)**, over embedding FreeRDP or TigerVNC windows. GTK4 has no way to embed another program's window, and native drawing also works on Wayland. FreeRDP stays as an "open in its own window" fallback, because IronRDP's Linux drive and smart-card redirection aren't there yet.
 - **Connections in readable TOML files, never secrets**, over SQLite. They can be diffed, kept in git and shared through a folder. Secrets live in the Secret Service keyring or an `age`-encrypted vault, referenced by id.
-- **Mosh through the built-in SSH plus the local `mosh-client`**, over the new pure-Rust `mosh-rs` client (released August 2026, no track record yet).
+- **Mosh through the built-in SSH plus the local `mosh-client`**, over the new pure-Rust `mosh-rs` client (released August 2026, no track record yet). The client connects to the address the SSH connection reached, so Mosh refuses jump hosts and proxies, which its UDP couldn't follow.
+- **Docker and Kubernetes through their own programs**, run in the pane's terminal, over their APIs. `docker` and `kubectl` already handle logins, contexts and TTYs; a missing one only turns its feature off.
 - **Telnet written in-house**: no maintained crate exists, and the protocol is small.
 - **GPL-3.0-or-later**, over MIT/Apache. It keeps forks open, matches Ásbrú and Remmina, and works with every planned dependency.
 - **App id `io.github.revtex.Hostdeck`**, GitHub-style, so it can be verified on Flathub later.
@@ -103,4 +118,8 @@ Telnet, serial, RDP, VNC and file sessions follow the same pattern: the protocol
 - **Hosts known in OpenSSH's `~/.ssh/known_hosts`**, shared with the system `ssh`, so a host trusted in one is trusted in the other. A changed key is refused with the line to remove; there is no "trust anyway". Host certificates aren't accepted yet.
 - **Secrets under readable keys**: `connection:ID`, `profile:ID`, `address:user@host:port` (quick connect) and `key:FULL-PATH` (passphrases, by the file's full path so every spelling of it finds the same entry), with the app id as a second attribute. Test runs use a keyring file in the test folder, locked with a fixed test secret, so they never touch the user's keyring.
 - **Theme through libadwaita CSS variables**, with no colours of our own in the stylesheet, so the Legion theme (which sets those variables) applies when installed. Terminals draw no background of their own; the ANSI palette is picked from how light the theme's text colour is, because a dark theme such as Legion can stay dark when the app asks for light.
+- **Packages for milestone 5** (approved by the user): `serialport` (MPL-2.0) without libudev, so ports are found by looking in `/dev`; `suppaftp` (MIT/Apache-2.0) on tokio with rustls; `rustls-native-certs` (Apache-2.0/MIT/ISC) for the computer's trusted certificates.
+- **rustls on `ring`, with one allowed deprecation** (approved by the user): rustls 0.23.48 deprecated its ring backend for lacking post-quantum key exchange. The other backend is `aws-lc-rs` (see milestone 3), so `crates/hostdeck-ftp/src/connect.rs` picks ring in one function with `#[allow(deprecated)]`. Revisit if rustls drops ring or ring gains post-quantum support.
+- **Implicit FTPS through suppaftp's `deprecated` feature**: it only unlocks `connect_secure_implicit_with_stream`, which old servers on port 990 still need. suppaftp doesn't ask for encrypted data on that path, so `hostdeck-ftp` sends `PBSZ 0` and `PROT P` itself.
+- **Shared file types in `hostdeck-session`**: `Entry`, `Transfer`, `Progress` and the copy and save loops (64 KiB chunks, `.hostdeck-part` until complete) serve SFTP and FTP alike, so the window has one file page for both.
 - **Watch rdw**: GNOME's Rust GTK4 remote-desktop widgets (VNC, RDP on IronRDP, SPICE). They aren't published yet; adopt them if they stabilise. They're also the likely route to SPICE.

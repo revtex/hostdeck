@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use gtk::glib;
 use gtk::prelude::*;
-use hostdeck_ssh::{Files, Progress, Transfer};
+use hostdeck_session::files::{Progress, Transfer};
+
+use crate::remote_files::RemoteFiles;
 
 use crate::ui::Ui;
 
@@ -26,7 +28,7 @@ pub enum Way {
 
 /// One file to copy.
 pub struct Job {
-    pub files: Arc<Files>,
+    pub files: Arc<RemoteFiles>,
     pub remote: String,
     pub local: PathBuf,
     pub way: Way,
@@ -76,11 +78,10 @@ pub async fn run(ui: &Rc<Ui>, job: Job) -> Result<(), String> {
 }
 
 async fn copying(job: Job, progress: Arc<Progress>) -> Result<(), String> {
-    let done = match job.way {
+    match job.way {
         Way::Down => job.files.download(&job.transfer(&progress)).await,
         Way::Up => job.files.upload(&job.transfer(&progress)).await,
-    };
-    done.map_err(|failure| failure.0)
+    }
 }
 
 impl Job {

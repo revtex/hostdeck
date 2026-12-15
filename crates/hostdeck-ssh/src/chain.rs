@@ -22,6 +22,8 @@ const KEEPALIVE_MAX: usize = 3;
 /// The logged-in target, and the jump hosts it runs through (kept open while it lives).
 pub struct Connection {
     pub target: Handle<HostCheck>,
+    /// The target's IP address, when it was reached directly (no proxy, no jump hosts).
+    pub address: Option<std::net::IpAddr>,
     _jumps: Vec<Handle<HostCheck>>,
 }
 
@@ -39,6 +41,7 @@ pub async fn open(
     let stream = proxy::connect(plan.proxy.as_ref(), (&first.host, first.port))
         .await
         .map_err(|e| e.on(&first.label))?;
+    let direct = if plan.proxy.is_none() && plan.jumps.is_empty() { stream.peer_addr().ok() } else { None };
     let mut current = (dial.handshake(stream, first).await?, first);
     let mut jumps = Vec::new();
     for hop in hops {
@@ -46,7 +49,8 @@ pub async fn open(
         let next = dial.through(&current.0, hop).await?;
         jumps.push(std::mem::replace(&mut current, (next, hop)).0);
     }
-    Ok((Connection { target: current.0, _jumps: jumps }, receiver))
+    let address = direct.map(|peer| peer.ip());
+    Ok((Connection { target: current.0, address, _jumps: jumps }, receiver))
 }
 
 fn config(keepalive: u32) -> client::Config {

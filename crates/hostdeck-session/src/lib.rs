@@ -2,6 +2,8 @@
 //! A session runs off the main thread; the two sides talk only over channels, so a slow host
 //! never freezes the window. [`pair`] makes both ends.
 
+pub mod files;
+
 use tokio::sync::{mpsc, oneshot};
 
 /// From the window to the session.
@@ -28,8 +30,25 @@ pub enum Event {
     Ask(Question, oneshot::Sender<Answer>),
     /// A secret the user asked to keep worked, so it can be saved now.
     SaveSecret { key: String, label: String, secret: String },
+    /// The session is done and a local program takes over the pane (Mosh's client).
+    Handoff(Handoff),
     /// The session ended: `None` when the remote side finished normally, otherwise why not.
     Closed(Option<String>),
+}
+
+/// A local program to run in the pane instead, with extra environment variables. The values may
+/// be secrets (a session key), so they are left out of `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Handoff {
+    pub argv: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for Handoff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(name, _)| name.as_str()).collect();
+        f.debug_struct("Handoff").field("argv", &self.argv).field("env", &names).finish()
+    }
 }
 
 /// A question for the user.
@@ -128,6 +147,14 @@ mod tests {
             ask.await.unwrap()
         });
         assert_eq!(answer, Answer::Secret { value: "pw".into(), save: true });
+    }
+
+    #[test]
+    fn handoffs_keep_secrets_out_of_debug() {
+        let handoff =
+            Handoff { argv: vec!["mosh-client".into()], env: vec![("MOSH_KEY".into(), "s3cret".into())] };
+        let shown = format!("{handoff:?}");
+        assert!(shown.contains("MOSH_KEY") && !shown.contains("s3cret"));
     }
 
     #[test]

@@ -1,13 +1,15 @@
 //! The settings rows the connection and folder dialogs share. An empty row (or "Folder's
-//! setting") means "inherit from the folder".
+//! setting") means "inherit from the folder". A connection's dialog shows only the groups its
+//! protocol uses; a folder's shows them all.
 
 use adw::prelude::*;
 
 use hostdeck_core::credentials::CredentialProfile;
-use hostdeck_core::model::Settings;
+use hostdeck_core::model::{Protocol, Settings};
 use hostdeck_core::proxy;
 
 use crate::form::{combo, entry, group, parse_port, parse_seconds, text};
+use crate::protocol_rows::{self, ProtocolRows};
 
 /// Yes/no choices that can inherit, in menu order.
 const CHOICES: [(&str, Option<bool>); 3] =
@@ -29,6 +31,10 @@ pub struct SettingsForm {
     forward_agent: adw::ComboRow,
     command: adw::EntryRow,
     working_dir: adw::EntryRow,
+    /// Serial, Kubernetes and FTP rows.
+    extra: ProtocolRows,
+    /// Lists the serial ports found, for the host row.
+    ports: gtk::MenuButton,
 }
 
 impl SettingsForm {
@@ -50,13 +56,35 @@ impl SettingsForm {
             ),
             command: entry("Command", s.command.as_deref()),
             working_dir: entry("Start Folder", s.working_dir.as_deref()),
+            extra: ProtocolRows::new(s),
+            ports: protocol_rows::port_picker(),
             credentials,
             profile_ids,
         }
     }
 
-    /// The groups to add to a page.
-    pub fn groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {
+    /// The groups to add to a page, each named after its section.
+    pub fn groups(&self, note: &str) -> Vec<adw::PreferencesGroup> {
+        self.host.add_suffix(&self.ports);
+        protocol_rows::fill_from(&self.ports, &self.host);
+        let mut groups = self.common_groups(note).to_vec();
+        groups.extend(self.extra.groups());
+        groups.iter().zip(protocol_rows::SECTIONS).for_each(|(g, name)| g.set_widget_name(name));
+        groups
+    }
+
+    /// Shows the groups and rows `protocol` uses, and names the host row for it.
+    pub fn show_for(&self, groups: &[adw::PreferencesGroup], protocol: Protocol) {
+        for group in groups {
+            group.set_visible(protocol_rows::uses(protocol, &group.widget_name()));
+        }
+        self.host.set_title(protocol_rows::host_title(protocol));
+        self.port.set_visible(protocol_rows::uses(protocol, "port"));
+        self.user.set_visible(protocol_rows::uses(protocol, "user"));
+        self.ports.set_visible(protocol == Protocol::Serial);
+    }
+
+    fn common_groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {
         let address =
             group("Address", note, &[self.host.upcast_ref(), self.port.upcast_ref(), self.user.upcast_ref()]);
         let login = group("Login", "", &[self.credentials.upcast_ref(), self.identity_file.upcast_ref()]);
@@ -78,7 +106,7 @@ impl SettingsForm {
     pub fn read(&self) -> Result<Settings, String> {
         let proxy = text(&self.proxy);
         proxy::parse(proxy.as_deref().unwrap_or_default())?;
-        Ok(Settings {
+        let mut settings = Settings {
             host: text(&self.host),
             port: parse_port(&self.port.text())?,
             user: text(&self.user),
@@ -92,7 +120,10 @@ impl SettingsForm {
             reconnect: chosen(&self.reconnect),
             x11: chosen(&self.x11),
             forward_agent: chosen(&self.forward_agent),
-        })
+            ..Settings::default()
+        };
+        self.extra.read_into(&mut settings)?;
+        Ok(settings)
     }
 }
 

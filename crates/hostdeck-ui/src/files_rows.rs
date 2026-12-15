@@ -3,7 +3,7 @@
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use hostdeck_ssh::Entry;
+use hostdeck_session::files::Entry;
 
 use adw::prelude::*;
 

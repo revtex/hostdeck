@@ -11,8 +11,8 @@ use vte::prelude::*;
 
 use crate::background::Background;
 use crate::files_view::{self, FilesView};
+use crate::session_pane::SessionPanes;
 use crate::sidebar::Sidebar;
-use crate::ssh_pane::SshPanes;
 use crate::state::{Spec, State};
 use crate::terminal;
 use crate::tunnels::Tunnels;
@@ -30,8 +30,8 @@ pub struct Ui {
     pub quick: gtk::Entry,
     /// The runtime sessions run on, and the keyring.
     pub background: Rc<Background>,
-    /// The SSH panes' sessions.
-    pub ssh: SshPanes,
+    /// The remote panes' sessions.
+    pub sessions: SessionPanes,
     /// The tunnels running.
     pub tunnels: Tunnels,
     /// Every terminal opened, so settings and colour changes reach them all.
@@ -67,7 +67,7 @@ impl Ui {
             files: parts.files,
             quick: parts.quick,
             background: Rc::new(parts.background),
-            ssh: SshPanes::default(),
+            sessions: SessionPanes::default(),
             tunnels: Tunnels::default(),
             terminals: RefCell::default(),
             specs: RefCell::default(),
@@ -105,8 +105,8 @@ impl Ui {
 
     fn connect_pane(self: &Rc<Self>, terminal: &vte::Terminal) {
         let ui = Rc::downgrade(self);
-        terminal.connect_child_exited(move |t, _| {
-            ui.upgrade().inspect(|ui| ui.close_pane(t));
+        terminal.connect_child_exited(move |t, status| {
+            ui.upgrade().inspect(|ui| ui.child_exited(t, status));
         });
         let ui = Rc::downgrade(self);
         terminal.connect_selection_changed(move |t| {
@@ -133,8 +133,23 @@ impl Ui {
     /// Drops what the window knew about a pane, and ends its session if it has one.
     fn forget_pane(&self, name: &str) {
         self.specs.borrow_mut().remove(name);
-        self.ssh.close(name);
+        self.sessions.close(name);
         self.files.pane_gone(name);
+    }
+
+    /// A pane's program ended. A helper program that failed leaves its message and waits for
+    /// Enter; anything else closes the pane.
+    fn child_exited(&self, terminal: &vte::Terminal, status: i32) {
+        let name = terminal.widget_name();
+        if status != 0 && self.sessions.runs_program(&name) {
+            let label = self.spec_of(terminal).map_or("The program", |s| s.protocol.label());
+            return crate::session_pane::program_failed(
+                self,
+                terminal,
+                &crate::launch::ended_text(label, status),
+            );
+        }
+        self.close_pane(terminal);
     }
 
     fn selection_changed(&self, terminal: &vte::Terminal) {

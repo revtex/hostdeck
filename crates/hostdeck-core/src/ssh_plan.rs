@@ -92,10 +92,19 @@ pub fn connection_secret(id: &str) -> String {
 }
 
 fn hop(profiles: &[CredentialProfile], target: &Target) -> Result<Hop, String> {
+    endpoint(profiles, (target, 22))
+}
+
+/// The server a connection reaches, with its login and keyring entry, for any protocol that
+/// logs in with a user and password; `default_port` when the connection sets none.
+pub fn endpoint(
+    profiles: &[CredentialProfile],
+    (target, default_port): (&Target, u16),
+) -> Result<Hop, String> {
     let settings = credentials::apply(target.settings, profiles);
     let host = settings.host.clone().filter(|h| !h.trim().is_empty());
     let host = host.ok_or_else(|| format!("\u{201c}{}\u{201d} has no host", target.name))?;
-    let port = settings.port.unwrap_or(22);
+    let port = settings.port.unwrap_or(default_port);
     Ok(Hop {
         label: target.name.to_string(),
         secret: secret_for(profiles, target, &settings, (&host, port)),

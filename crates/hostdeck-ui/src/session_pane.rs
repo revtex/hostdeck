@@ -1,6 +1,7 @@
-//! SSH terminals: a `hostdeck-ssh` session shown in a VTE terminal. Keys and size changes go to
-//! the session; its output, questions and end come back. A dropped connection leaves the pane
-//! open: Enter connects again, or it reconnects by itself when the connection says so.
+//! Terminals fed by a session (SSH, Mosh until its client takes over, Telnet, serial) or run by a
+//! helper program (Docker, Kubernetes). Keys and size changes go to the session; its output,
+//! questions and end come back. A dropped connection or a failed program leaves the pane open:
+//! Enter connects again, or it reconnects by itself when the connection says so.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -8,29 +9,33 @@ use std::rc::{Rc, Weak};
 
 use gtk::glib;
 use gtk::prelude::*;
-use hostdeck_session::{Command, Event};
+use hostdeck_session::{Command, Event, Handoff, Session};
 use tokio::sync::mpsc;
 use vte::prelude::*;
 
 use crate::keyring::{self, Saved};
 use crate::prompts::Asker;
+use crate::session_start::{self, Started};
 use crate::state::Spec;
+use crate::terminal::{self, Program};
 use crate::ui::Ui;
 
 /// Seconds before an automatic reconnect.
 const RECONNECT_DELAY: u32 = 5;
 
-/// Each SSH pane's session, by the terminal's widget name.
+/// Each remote pane's session, by the terminal's widget name.
 #[derive(Default)]
-pub struct SshPanes(RefCell<HashMap<String, Link>>);
+pub struct SessionPanes(RefCell<HashMap<String, Link>>);
 
 enum Link {
-    /// The session's commands, and its connection for the file browser.
-    Live(mpsc::UnboundedSender<Command>, hostdeck_ssh::Link),
+    /// The session's commands, and for SSH its connection for the file browser.
+    Live(mpsc::UnboundedSender<Command>, Option<hostdeck_ssh::Link>),
+    /// A local program runs in the pane (Mosh's client, docker, kubectl); keys go to it.
+    Program,
     Down,
 }
 
-impl SshPanes {
+impl SessionPanes {
     fn set(&self, terminal: &vte::Terminal, link: Link) {
         self.0.borrow_mut().insert(terminal.widget_name().to_string(), link);
     }
@@ -44,13 +49,18 @@ impl SshPanes {
     /// The connection behind an SSH pane, for the file browser.
     pub fn files_link(&self, name: &str) -> Option<hostdeck_ssh::Link> {
         match self.0.borrow().get(name) {
-            Some(Link::Live(_, link)) => Some(link.clone()),
+            Some(Link::Live(_, link)) => link.clone(),
             _ => None,
         }
     }
 
     fn is_down(&self, terminal: &vte::Terminal) -> bool {
         matches!(self.0.borrow().get(terminal.widget_name().as_str()), Some(Link::Down))
+    }
+
+    /// Whether a helper program runs in the pane.
+    pub fn runs_program(&self, name: &str) -> bool {
+        matches!(self.0.borrow().get(name), Some(Link::Program))
     }
 
     /// Ends the pane's session, if it has one.
@@ -77,8 +87,8 @@ pub fn open(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
 }
 
 fn typed(ui: &Rc<Ui>, terminal: &vte::Terminal, text: &str) {
-    if !ui.ssh.is_down(terminal) {
-        ui.ssh.send(terminal, Command::Input(text.as_bytes().to_vec()));
+    if !ui.sessions.is_down(terminal) {
+        ui.sessions.send(terminal, Command::Input(text.as_bytes().to_vec()));
     } else if text.contains('\r') {
         reconnect(ui, terminal);
     }
@@ -88,7 +98,7 @@ fn resized(ui: &Ui, terminal: &vte::Terminal, last: &Cell<(u32, u32)>) {
     let size = size_of(terminal);
     if size != last.get() {
         last.set(size);
-        ui.ssh.send(terminal, Command::Resize { cols: size.0, rows: size.1 });
+        ui.sessions.send(terminal, Command::Resize { cols: size.0, rows: size.1 });
     }
 }
 
@@ -105,27 +115,40 @@ fn reconnect(ui: &Rc<Ui>, terminal: &vte::Terminal) {
 }
 
 fn connect(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
-    let plan = ui.state.borrow().ssh_plan(spec);
-    let plan = match plan {
-        Ok(plan) => plan,
-        Err(problem) => return ended(ui, terminal, &problem),
-    };
-    let (session, files) = hostdeck_ssh::start(ui.background.handle(), plan.clone());
+    match session_start::start(ui, spec) {
+        Ok(Started::Session { session, files, auto }) => follow(ui, terminal, (session, files, auto)),
+        Ok(Started::Program(program)) => hand_off(ui, terminal, program),
+        Err(problem) => ended(ui, terminal, &problem),
+    }
+}
+
+fn follow(
+    ui: &Rc<Ui>,
+    terminal: &vte::Terminal,
+    (session, files, auto): (Session, Option<hostdeck_ssh::Link>, bool),
+) {
     let (cols, rows) = size_of(terminal);
     let _ = session.commands.send(Command::Resize { cols, rows });
-    ui.ssh.set(terminal, Link::Live(session.commands, files));
-    let follower = Follower {
-        ui: Rc::downgrade(ui),
-        terminal: terminal.downgrade(),
-        auto: plan.reconnect,
-        connected: false,
-    };
+    ui.sessions.set(terminal, Link::Live(session.commands, files));
+    let follower = Follower { ui: Rc::downgrade(ui), terminal: terminal.downgrade(), auto, connected: false };
     glib::spawn_future_local(follower.follow(session.events));
+}
+
+/// Runs a local program in the pane: Mosh's client, or a container's helper.
+fn hand_off(ui: &Ui, terminal: &vte::Terminal, handoff: Handoff) {
+    ui.sessions.set(terminal, Link::Program);
+    let program = Program { argv: handoff.argv, env: handoff.env, dir: session_start::helper_dir() };
+    terminal::spawn(terminal, &program);
+}
+
+/// The pane's helper program ended with a failure: say so and wait for Enter.
+pub fn program_failed(ui: &Ui, terminal: &vte::Terminal, how: &str) {
+    ended(ui, terminal, how);
 }
 
 /// Shows why the session ended and leaves the pane waiting for Enter.
 fn ended(ui: &Ui, terminal: &vte::Terminal, reason: &str) {
-    ui.ssh.set(terminal, Link::Down);
+    ui.sessions.set(terminal, Link::Down);
     ui.files.pane_gone(terminal.widget_name().as_str());
     terminal.feed(ended_message(reason).as_bytes());
 }
@@ -157,6 +180,7 @@ impl Follower {
                 Event::SaveSecret { key, label, secret } => {
                     keyring::save(&ui, Saved { key, label, value: secret })
                 }
+                Event::Handoff(handoff) => return hand_off(&ui, &terminal, handoff),
                 Event::Closed(reason) => return self.closed(reason),
             }
         }
@@ -171,7 +195,7 @@ impl Follower {
             let (ui, terminal) = (self.ui.clone(), self.terminal.clone());
             glib::timeout_add_seconds_local_once(RECONNECT_DELAY, move || {
                 if let (Some(ui), Some(terminal)) = (ui.upgrade(), terminal.upgrade())
-                    && ui.ssh.is_down(&terminal)
+                    && ui.sessions.is_down(&terminal)
                 {
                     reconnect(&ui, &terminal);
                 }

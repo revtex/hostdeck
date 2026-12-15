@@ -2,15 +2,16 @@
 
 ## Purpose
 
-The messages between a running session and the window: output, status lines, questions and their answers, secrets to save, input, resizes and closing. Protocol crates hold the `Remote` end, the UI the `Session` end. No UI, no network.
+The messages between a running session and the window: output, status lines, questions and their answers, secrets to save, input, resizes, handing over to a local program, and closing; and the file types and copy loops SFTP and FTP share. Protocol crates hold the `Remote` end, the UI the `Session` end. No UI, no network.
 
 ## Ownership
 
-- `src/lib.rs`: `Command`, `Event`, `Question`, `Answer`, `Session`, `Remote`, `Events` and `pair()`.
+- `src/lib.rs`: `Command`, `Event`, `Question`, `Answer`, `Handoff` (a program and environment for the window to run; its `Debug` hides the values), `Session`, `Remote`, `Events` and `pair()`.
+- `src/files.rs`: `Entry` and `sort`, `Transfer`, `Progress` (bytes, total, cancel), `copy` (64 KiB chunks) and `save` (writes `NAME.hostdeck-part`, renamed only when complete).
 
 ## Local Contracts
 
-- Depends only on `tokio` (its channels).
+- Depends only on `tokio` (channels, and file I/O for `files`).
 - Questions carry a one-shot reply; a dropped reply counts as `Answer::Cancel`, so a closed window never leaves a session waiting.
 
 ## Work Guidance

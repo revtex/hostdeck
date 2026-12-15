@@ -1,6 +1,7 @@
 //! Hostdeck SSH: the built-in SSH client (`russh`). It connects directly, through a proxy or
 //! through jump hosts, checks host keys and logs in. On that connection it runs a terminal
-//! (with X11 and agent forwarding when asked), an SFTP file browser, or a saved tunnel. Sessions
+//! (with X11 and agent forwarding when asked), an SFTP file browser, a saved tunnel, or the
+//! start of a Mosh session. Sessions
 //! talk to the window only through a [`hostdeck_session`] channel pair, and everything runs on
 //! the tokio runtime the caller passes in, never on the window's thread.
 
@@ -14,6 +15,7 @@ mod host_keys;
 mod incoming;
 mod keys;
 mod link;
+mod mosh;
 mod proxy;
 mod shell;
 mod socks_server;
@@ -25,7 +27,7 @@ use hostdeck_core::ssh_plan::SshPlan;
 use hostdeck_session::{Event, Events, Remote, Session};
 
 pub use error::Failure;
-pub use files::{Entry, Files, Progress, Transfer};
+pub use files::Files;
 pub use forward::Forward;
 pub use link::Link;
 
@@ -48,6 +50,20 @@ pub fn start_tunnel(runtime: &tokio::runtime::Handle, forward: Forward) -> Sessi
     runtime.spawn(async move {
         let ended = forward::run(&forward, &mut remote).await;
         remote.events.send(Event::Closed(ended.err().map(|f| f.0)));
+    });
+    session
+}
+
+/// Starts Mosh: logs in, starts `mosh-server` on the host, and ends with `Event::Handoff`,
+/// the local `mosh-client` to run in the pane, or with `Event::Closed` and why it failed.
+pub fn start_mosh(runtime: &tokio::runtime::Handle, plan: SshPlan) -> Session {
+    let (session, mut remote) = hostdeck_session::pair();
+    runtime.spawn(async move {
+        let event = match mosh::run(&plan, &mut remote).await {
+            Ok(handoff) => Event::Handoff(handoff),
+            Err(failure) => Event::Closed(Some(failure.0)),
+        };
+        remote.events.send(event);
     });
     session
 }

@@ -36,14 +36,28 @@ pub fn edit(ui: &Rc<Ui>, target: Target) {
     let fields = Rc::new(fields(ui, base, &folder));
     let page = adw::PreferencesPage::new();
     page.add(&general_group(&fields));
-    for group in fields.form.groups("Leave a row empty to use the folder's setting.") {
-        page.add(&group);
-    }
+    let groups = fields.form.groups("Leave a row empty to use the folder's setting.");
+    groups.iter().for_each(|group| page.add(group));
+    follow_protocol(&fields, groups);
     let weak = Rc::downgrade(ui);
     let f = fields.clone();
     let dialog = form::dialog(title, &page, move || weak.upgrade().map_or(Ok(()), |ui| save(&ui, &f)));
     dialog.present(Some(&ui.window));
     fields.name.grab_focus();
+}
+
+/// Shows only the settings the chosen protocol uses, now and when it changes.
+fn follow_protocol(fields: &Rc<Fields>, groups: Vec<adw::PreferencesGroup>) {
+    let show = move |fields: &Fields| fields.form.show_for(&groups, chosen_protocol(fields));
+    show(fields);
+    let weak = Rc::downgrade(fields);
+    fields.protocol.connect_selected_notify(move |_| {
+        weak.upgrade().inspect(|fields| show(fields));
+    });
+}
+
+fn chosen_protocol(fields: &Fields) -> Protocol {
+    Protocol::ALL.get(fields.protocol.selected() as usize).copied().unwrap_or_default()
 }
 
 fn starting_point(ui: &Ui, target: &Target) -> Option<(Connection, FolderPath)> {
@@ -84,7 +98,7 @@ fn general_group(fields: &Fields) -> adw::PreferencesGroup {
 fn read(fields: &Fields) -> Result<(FolderPath, Connection), String> {
     let mut connection = fields.base.clone();
     connection.name = fields.name.text().trim().to_string();
-    connection.protocol = Protocol::ALL.get(fields.protocol.selected() as usize).copied().unwrap_or_default();
+    connection.protocol = chosen_protocol(fields);
     connection.tags = split_tags(&fields.tags.text());
     connection.settings = fields.form.read()?;
     let folder = fields.folders.get(fields.folder.selected() as usize).cloned().unwrap_or_default();

@@ -14,12 +14,12 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | SSH terminal | both | done | 3 | Built-in (`russh`), no `ssh` binary needed; resizes, splits, the saved command instead of a shell |
 | SFTP file browser | both | done | 4 | A Files page in the sidebar, over the focused terminal's connection: browse, new folder, rename, delete (folders with their contents) |
 | SCP transfers | MobaXterm | won't do | | SFTP covers it; OpenSSH has deprecated the SCP protocol |
-| Telnet | both | missing | 5 | Written in-house |
-| Serial (RS-232, USB serial) | both | missing | 5 | `serialport` |
-| Mosh | both | missing | 5 | Built-in SSH starts `mosh-server`; local `mosh-client` is an optional helper |
-| FTP / FTPS file browser | both | missing | 5 | `suppaftp` |
-| Docker container exec | new | missing | 5 | `docker` is an optional helper |
-| Kubernetes pod exec | new | missing | 5 | `kubectl` is an optional helper |
+| Telnet | both | done | 5 | Written in-house: binary, echo, terminal type and window size; no login automation yet |
+| Serial (RS-232, USB serial) | both | done | 5 | `serialport`: speed, line format (such as 8N1), flow control; the ports found are offered in the dialog. No break signal yet |
+| Mosh | both | done | 5 | Built-in SSH starts `mosh-server`; local `mosh-client` is an optional helper. Not through jump hosts or proxies (Mosh's UDP can't follow them) |
+| FTP / FTPS file browser | both | done | 5 | `suppaftp`: opens in the Files page with the same actions and transfer queue as SFTP; explicit or implicit TLS, or none |
+| Docker container exec | new | done | 5 | `docker exec -it` in a terminal tab; `docker` is an optional helper |
+| Kubernetes pod exec | new | done | 5 | `kubectl exec -it` with namespace, context and container; `kubectl` is an optional helper |
 | VNC in a tab | both | missing | 6 | Pure-Rust RFB client; VeNCrypt added by us |
 | RDP in a tab | both | missing | 7 | IronRDP |
 | Open RDP in FreeRDP instead | Ásbrú | missing | 7 | Per-connection fallback; `xfreerdp` is an optional helper |
@@ -70,7 +70,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Folder tree in a sidebar | both | done | 2 | Nested folders; add, edit, move, duplicate and delete from the right-click menu |
 | Settings inherited from the folder | Royal TS | done | 2 | Host, port, user, key, jump host, command and working folder |
 | Instant search, favourites, recently used | new | partial | 2 | Search is done (name, address, protocol, folder, tags); favourites are stored but not shown; recently used is missing |
-| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol; only `local` opens until the others land |
+| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol; RDP and VNC say so until they land |
 | Templates for new connections | Ásbrú | missing | 8 | |
 | Command palette | new | missing | 8 | |
 | Import `~/.ssh/config` | new | partial | 2 | Plain `Host` entries into an "SSH config" folder; `Include` and `Match` are skipped and reported |

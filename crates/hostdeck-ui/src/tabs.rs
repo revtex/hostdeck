@@ -66,6 +66,9 @@ pub fn open(ui: &Rc<Ui>, spec: &Spec) {
         ));
         return;
     }
+    if spec.protocol == Protocol::Ftp {
+        return crate::ftp_open::open(ui, spec);
+    }
     let terminal = ui.new_pane(spec);
     let page = ui.tabs.append(&panes::new_root(&terminal));
     page.set_title(&spec.title);
@@ -85,8 +88,8 @@ pub struct PaneHost {
 /// Runs `spec` in a new pane's terminal.
 fn start(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
     match spec.protocol {
-        Protocol::Ssh => crate::ssh_pane::open(ui, terminal, spec),
-        _ => terminal::spawn_local(terminal, spec),
+        Protocol::Local => terminal::spawn_local(terminal, spec),
+        _ => crate::session_pane::open(ui, terminal, spec),
     }
 }
 

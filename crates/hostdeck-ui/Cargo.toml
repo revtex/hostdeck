@@ -7,11 +7,13 @@ repository.workspace = true
 
 [dependencies]
 hostdeck-core.workspace = true
+hostdeck-ftp.workspace = true
 hostdeck-store.workspace = true
 hostdeck-import.workspace = true
 hostdeck-secrets.workspace = true
 hostdeck-session.workspace = true
 hostdeck-ssh.workspace = true
+hostdeck-term.workspace = true
 adw.workspace = true
 gtk.workspace = true
 vte.workspace = true
