@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- When a connection or folder leaves its key file on None, a line under the row names the key a login will use: a folder's, the credential profile's, or the SSH agent and default keys.
+- A connection's or folder's key row says which key a login will use when it sets none: its first choice reads **Folder’s key**, **Profile’s key** or **Default keys** in place of "None", and a line under it names the file.
 - Project created: Hostdeck, a connection manager for Linux, licensed GPL-3.0-or-later.
 - Feature checklist, design and roadmap in `docs/`.
 - Menu entry under Network.

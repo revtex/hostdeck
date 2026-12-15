@@ -79,10 +79,23 @@ impl KeyPicker {
     /// Choosing "Other Key File…" asks for a file; cancelling goes back to the choice before.
     fn follow_other(&self) {
         let (before, values) = (Rc::new(Cell::new(self.row.selected())), self.values.clone());
+        // Only "Other" itself asks: no choice at all (while a label is replaced) is skipped.
         self.row.connect_selected_notify(move |row| match row.selected() as usize {
             chosen if chosen < values.borrow().len() => before.set(chosen as u32),
-            _ => ask_file(row, before.get(), values.clone()),
+            chosen if chosen == values.borrow().len() => ask_file(row, before.get(), values.clone()),
+            _ => {}
         });
+    }
+
+    /// Renames the first choice (the one that sets no key file), keeping what is chosen.
+    fn name_first(&self, label: &str) {
+        let Some(list) = self.row.model().and_downcast::<gtk::StringList>() else { return };
+        if list.string(0).as_deref() == Some(label) {
+            return;
+        }
+        let chosen = self.row.selected();
+        list.splice(0, 1, &[label]);
+        self.row.set_selected(chosen);
     }
 }
 
@@ -135,12 +148,26 @@ impl KeyNote {
         note
     }
 
+    /// Names the first choice after the key it leaves to others, and says which key a login
+    /// will use while it is chosen.
     pub fn show(&self) {
         let (row, ids) = &self.profile;
         let credentials = ids.get(row.selected() as usize).cloned().flatten();
-        let own = Settings { identity_file: self.picker.value(), credentials, ..Settings::default() };
+        let none = Settings { credentials, ..Settings::default() };
+        let left_to_others = key_source((&none, &self.inherited.borrow()), &self.profiles);
+        self.picker.name_first(first_label(&left_to_others));
+        let own = Settings { identity_file: self.picker.value(), ..none };
         let source = key_source((&own, &self.inherited.borrow()), &self.profiles);
         self.picker.row.set_subtitle(&note_text(&source));
+    }
+}
+
+/// The first choice's name: whose key a login uses when the row sets none.
+fn first_label(source: &KeySource) -> &'static str {
+    match source {
+        KeySource::Folder(_) => "Folder\u{2019}s key",
+        KeySource::Profile { .. } => "Profile\u{2019}s key",
+        KeySource::Own | KeySource::Default => "Default keys",
     }
 }
 
