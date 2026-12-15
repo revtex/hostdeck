@@ -6,9 +6,12 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+age.workspace = true
 hostdeck-core.workspace = true
 oo7.workspace = true
+serde.workspace = true
 tokio.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

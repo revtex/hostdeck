@@ -1,6 +1,7 @@
-//! The preferences dialog: light or dark, terminal font, scrollback, copy on select, and on a
-//! second page the default proxy and the credential profiles. Every change is saved and applied
-//! at once.
+//! The preferences dialog: light or dark, terminal font, scrollback, copy on select; on a
+//! second page the default proxy, where passwords are kept, the credential profiles and the
+//! shared folders; on a third the automation settings. Every change is saved and applied at
+//! once.
 
 use std::rc::Rc;
 
@@ -23,10 +24,13 @@ pub fn show(ui: &Rc<Ui>) {
     let connections =
         adw::PreferencesPage::builder().title("Connections").icon_name("network-server-symbolic").build();
     connections.add(&network_group(ui, &settings));
+    connections.add(&crate::prefs_passwords::group(ui, settings.passwords));
     connections.add(&profiles::group(ui));
+    connections.add(&crate::shared::group(ui));
     let dialog = adw::PreferencesDialog::new();
     dialog.add(&general);
     dialog.add(&connections);
+    dialog.add(&crate::prefs_automation::page(ui, &settings));
     dialog.present(Some(&ui.window));
 }
 
@@ -122,7 +126,7 @@ fn copy_row(ui: &Rc<Ui>, settings: &AppSettings) -> adw::SwitchRow {
 }
 
 /// Changes a setting, saves, and applies it everywhere.
-fn change(ui: &Rc<Ui>, edit: impl FnOnce(&mut AppSettings)) {
+pub fn change(ui: &Rc<Ui>, edit: impl FnOnce(&mut AppSettings)) {
     let mut state = ui.state.borrow_mut();
     edit(&mut state.settings);
     state.settings = state.settings.clone().sanitised();
@@ -137,6 +141,7 @@ fn change(ui: &Rc<Ui>, edit: impl FnOnce(&mut AppSettings)) {
 
 /// Puts the settings into effect: the colour scheme and every open terminal.
 pub fn apply(ui: &Ui, settings: &AppSettings) {
+    ui.background.passwords().set_choice(settings.passwords);
     adw::StyleManager::default().set_color_scheme(match settings.style {
         Style::System => adw::ColorScheme::Default,
         Style::Light => adw::ColorScheme::ForceLight,

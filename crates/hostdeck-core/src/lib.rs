@@ -2,12 +2,14 @@
 //! tested.
 
 pub mod app_settings;
+pub mod automation;
 pub mod colours;
 pub mod credentials;
 pub mod desktop;
 pub mod exec;
 pub mod freerdp;
 pub mod ftp_plan;
+pub mod keygen;
 pub mod model;
 pub mod mosh;
 pub mod naming;
@@ -22,4 +24,6 @@ pub mod ssh_plan;
 pub mod term_plan;
 pub mod tree;
 pub mod tunnel;
+pub mod variables;
 pub mod vnc_plan;
+pub mod wake;

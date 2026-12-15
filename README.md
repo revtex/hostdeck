@@ -19,9 +19,18 @@ It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hos
 | Command | What it does |
 | --- | --- |
 | `hostdeck` | start |
+| `hostdeck connect NAME [--macro MACRO]` | open a saved connection (by name, or `Folder/Name`), in the open window if Hostdeck is running, and type a saved macro once it is up |
 | `hostdeck help` | list the commands |
 
 Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML file each, with a folder for each sidebar folder. They never hold passwords.
+
+### Organising
+
+- **Templates**: right-click a connection and choose Save as Template; then + → New from Template starts a new connection with its settings. Manage Templates (in the same submenu) edits and deletes them.
+- **Command palette** (Ctrl+Shift+P): type a few letters of any menu command, connection, macro, cluster or template; Up and Down choose, Enter runs it.
+- **Shared folders** (Preferences → Connections → Shared Folders): add a directory that you share with others through git or a synced folder. It shows as a folder at the top of the sidebar, and its connections are saved back into that directory, in the same layout as `connections/`. Deleting it in the sidebar only stops sharing it here; the files stay. After a `git pull` or a sync, choose Reload Connections in the main menu.
+- **Import Connections…** (+ menu) takes files from Ásbrú (`~/.config/asbru/asbru.yml` or an export), MobaXterm (an exported `.mxtsessions`, or `MobaXterm.ini`), Remmina (`~/.local/share/remmina/*.remmina`, several at once) and PuTTY (files in `~/.putty/sessions`, or a `.reg` export from Windows). Each tool's connections go into a new folder, with its folders inside. Saved passwords are never imported: save them again when you first connect.
+- **Wake-on-LAN**: put the computer's MAC address in a connection's or folder's Wake-on-LAN group (and a broadcast address such as `192.168.1.255`, if the whole-network default doesn't reach it). Connecting then wakes the computer, unless it already answers, and waits up to a minute for it.
 
 ### SSH
 
@@ -29,6 +38,8 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - Host keys are checked against `~/.ssh/known_hosts`, the same file OpenSSH uses. A new host shows its fingerprint first; a changed key is refused and the message names the line to remove.
 - Jump hosts go in a connection's Jump Hosts field, separated by commas: saved connections by name, or `user@host:port`. Proxies are `socks5://host:port` or `http://host:port`, per connection or folder, with a default under Preferences → Connections.
 - Passwords and key passphrases are saved in the system keyring (GNOME Keyring, KWallet or KeePassXC) only when you switch on Save in Keyring. Right-click a connection and choose Forget Saved Passwords to remove them.
+- **The vault**: under Preferences → Connections → Passwords you can keep saved passwords in Hostdeck's vault instead of the keyring: `~/.config/hostdeck/vault.age`, encrypted with [age](https://age-encryption.org) and a master password you choose (so `age -d` can open it too). Hostdeck asks for the master password the first time a saved password is needed, and never saves it; forget it and the vault's passwords are lost. Switching moves your saved passwords across.
+- **Generate SSH Key** (main menu) makes an Ed25519 (or ECDSA or RSA) key in `~/.ssh`, with a passphrase if you give one, and shows the public key to add to a server's `~/.ssh/authorized_keys`.
 - Credential profiles (Preferences → Connections) hold a user name, key file and password that many connections can share. They're kept in `~/.config/hostdeck/credentials.toml`, with the password in the keyring.
 - When a session ends, press Enter in its pane to connect again. With Reconnect on, a dropped connection comes back by itself.
 
@@ -50,12 +61,23 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - **Tunnels** (main menu) are saved with an SSH connection: Local (a port here reaches a host the server can reach), Remote (a port on the server reaches a host here) or SOCKS proxy. Each one's switch opens its own connection, so it keeps running when you close terminals.
 - **Forward X11** and **Forward Agent** are under a connection's or folder's settings. Switch them on only for servers you trust: anyone with root there can use your display or your keys while you are connected. X11 needs `xauth` on the server.
 
+### Automation
+
+- **Variables** work in any setting: `<V:name>` takes a variable from the connection, its folders (Variables group, one `name = value` a line) or Preferences → Automation; `<ENV:NAME>` takes one from this computer's environment; `<ASK:question>` and `<HIDDEN:question>` are asked when you connect (hidden answers are typed like a password and masked in logs).
+- **Commands before and after** (Automation group) run on this computer through `/bin/sh`, with `HOSTDECK_NAME`, `HOSTDECK_HOST`, `HOSTDECK_USER` and `HOSTDECK_PORT` set. Connecting waits for the command before and stops if it fails, so it can bring up a VPN.
+- **Expect rules** type a reply when the output matches a regular expression: once each in order, or every time with Repeat. A connection's own rules replace its folder's. Put `<HIDDEN:Enable password>` in a reply to be asked when you connect rather than saving the password.
+- **Highlighting** (Preferences → Automation) shows text matching your rules in a colour in every terminal, such as `error|failed` in red.
+- **Session logs** (Save the Session to a Log File, per connection or folder) are plain text, one file per session, in `~/.local/share/hostdeck/logs/` unless Preferences says otherwise.
+- **Macros** (main menu → Macros): Record a Macro, type, then Stop Recording and name it. Play it from the same menu, have a connection type it once it is up, or run `hostdeck connect NAME --macro MACRO`. Manage Macros edits the keys, with control keys written `^C`, `^[` and so on, and the pause after each Enter.
+- **Typing into many terminals**: Type into All Panes of This Tab, or into Every Terminal, from the main menu. **Clusters** (Manage Clusters) are saved sets of connections that open in one tab, in a grid, with typing going to all of them.
+
 | Shortcut | What it does |
 | --- | --- |
 | Ctrl+Shift+T | new local terminal |
 | Ctrl+Shift+N | new connection |
 | Ctrl+Shift+L | quick connect |
 | Ctrl+Shift+F | search connections |
+| Ctrl+Shift+P | command palette |
 | F9 | show or hide the sidebar |
 | Ctrl+Alt+R / Ctrl+Alt+D | split the pane right / down |
 | Ctrl+Shift+W | close the pane |

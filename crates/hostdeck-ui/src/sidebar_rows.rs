@@ -49,11 +49,13 @@ fn parts(expander: &gtk::TreeExpander) -> Option<(gtk::Image, gtk::Label, gtk::L
     Some((icon, title, subtitle))
 }
 
-/// What a row shows: icon, name, second line.
+/// What a row shows: icon, name, second line, and whether it is a shared folder (marked with
+/// the `shared` style class, which its menu reads).
 struct Look {
     icon: &'static str,
     title: String,
     subtitle: String,
+    shared: bool,
 }
 
 fn bind(ui: &Rc<Ui>, object: &glib::Object) {
@@ -67,6 +69,10 @@ fn bind(ui: &Rc<Ui>, object: &glib::Object) {
         title.set_text(&look.title);
         subtitle.set_text(&look.subtitle);
         subtitle.set_visible(!look.subtitle.is_empty());
+        match look.shared {
+            true => expander.add_css_class("shared"),
+            false => expander.remove_css_class("shared"),
+        }
     }
 }
 
@@ -75,13 +81,17 @@ fn look(ui: &Rc<Ui>, item: &Item) -> Option<Look> {
     match item {
         Item::Folder(path) => {
             let folder = state.tree.folder(path)?;
-            Some(Look { icon: "folder-symbolic", title: folder.name.clone(), subtitle: String::new() })
+            let (icon, subtitle) = match &folder.shared {
+                Some(dir) => ("folder-remote-symbolic", format!("Shared from {dir}")),
+                None => ("folder-symbolic", String::new()),
+            };
+            Some(Look { icon, title: folder.name.clone(), subtitle, shared: folder.shared.is_some() })
         }
         Item::Connection(id) => {
             let (path, c) = state.tree.find(id)?;
             let address = c.address(&state.tree.resolve(&path, &c.settings));
             let subtitle = if address.is_empty() { c.protocol.label().to_string() } else { address };
-            Some(Look { icon: protocol_icon(c.protocol), title: c.name.clone(), subtitle })
+            Some(Look { icon: protocol_icon(c.protocol), title: c.name.clone(), subtitle, shared: false })
         }
     }
 }
@@ -101,7 +111,7 @@ fn add_menu_gesture(expander: &gtk::TreeExpander, list_item: &gtk::ListItem) {
 
 fn show_menu(list_item: &gtk::ListItem, widget: &gtk::Widget, at: (f64, f64)) {
     let Some(item) = item_of(list_item.item()) else { return };
-    let popover = gtk::PopoverMenu::from_model(Some(&menu_for(&item)));
+    let popover = gtk::PopoverMenu::from_model(Some(&menu_for(&item, widget.has_css_class("shared"))));
     popover.set_parent(widget);
     popover.set_has_arrow(false);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(at.0 as i32, at.1 as i32, 1, 1)));
@@ -113,22 +123,34 @@ fn show_menu(list_item: &gtk::ListItem, widget: &gtk::Widget, at: (f64, f64)) {
 }
 
 /// The right-click menu: actions on the window, each told which item it is for.
-fn menu_for(item: &Item) -> gio::Menu {
+/// The right-click menu of a connection, a folder, and a shared folder.
+const CONNECTION_MENU: [(&str, &str); 6] = [
+    ("Open", "item-open"),
+    ("Edit…", "item-edit"),
+    ("Duplicate", "item-duplicate"),
+    ("Save as Template", "item-save-template"),
+    ("Forget Saved Passwords", "item-forget-secrets"),
+    ("Delete…", "item-delete"),
+];
+const FOLDER_MENU: [(&str, &str); 4] = [
+    ("New Connection Here…", "item-new-connection"),
+    ("New Folder Here…", "item-new-folder"),
+    ("Edit Folder…", "item-edit"),
+    ("Delete Folder…", "item-delete"),
+];
+const SHARED_MENU: [(&str, &str); 4] = [
+    ("New Connection Here…", "item-new-connection"),
+    ("New Folder Here…", "item-new-folder"),
+    ("Edit Folder…", "item-edit"),
+    ("Stop Sharing…", "item-delete"),
+];
+
+fn menu_for(item: &Item, shared: bool) -> gio::Menu {
     let key = item.key();
     let entries: &[(&str, &str)] = match item {
-        Item::Connection(_) => &[
-            ("Open", "item-open"),
-            ("Edit…", "item-edit"),
-            ("Duplicate", "item-duplicate"),
-            ("Forget Saved Passwords", "item-forget-secrets"),
-            ("Delete…", "item-delete"),
-        ],
-        Item::Folder(_) => &[
-            ("New Connection Here…", "item-new-connection"),
-            ("New Folder Here…", "item-new-folder"),
-            ("Edit Folder…", "item-edit"),
-            ("Delete Folder…", "item-delete"),
-        ],
+        Item::Connection(_) => &CONNECTION_MENU,
+        Item::Folder(_) if shared => &SHARED_MENU,
+        Item::Folder(_) => &FOLDER_MENU,
     };
     let menu = gio::Menu::new();
     for (label, action) in entries {

@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 hostdeck-core.workspace = true
+yaml-rust2.workspace = true
 
 [lints]
 workspace = true

@@ -6,8 +6,8 @@ The `hostdeck` binary: command line and desktop integration. It stays thin: the 
 
 ## Ownership
 
-- `src/main.rs`: entry point; runs each parsed command (no command starts the UI).
-- `src/cli.rs`: the command list, `usage()` and `parse()`.
+- `src/main.rs`: entry point; runs each parsed command (no command starts the UI; `connect` starts it, or asks the running copy, to open a saved connection).
+- `src/cli.rs`: the command list (`help`, `connect NAME [--macro MACRO]`), `usage()` and `parse()`.
 
 ## Local Contracts
 

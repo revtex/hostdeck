@@ -7,16 +7,17 @@ Each component owns the paths listed (folders or files) and may use only the com
 | Component | Paths | Owns | Depends on |
 | --- | --- | --- | --- |
 | `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial, FTP, VNC and RDP plans (with FreeRDP's command line), remote-desktop placement and pointer mapping, keyboard scancodes, RDP certificate fingerprints, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
-| `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`) into connections | `hostdeck-core` |
-| `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, credential profiles, app settings, new ids | `hostdeck-core` |
-| `hostdeck-secrets` | `crates/hostdeck-secrets` | passwords and passphrases in the Secret Service keyring (a keyring file in test runs) | `hostdeck-core` |
+| `hostdeck-automation` | `crates/hostdeck-automation` | running what users set up to automate terminals, over the text sessions print: splitting output into text and escape sequences, expect rules, keyword highlighting, session log text with secrets masked | `hostdeck-core` |
+| `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`, Ásbrú, MobaXterm, Remmina, PuTTY) into connections and folders, never their saved passwords | `hostdeck-core` |
+| `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree and shared folders, credential profiles, app settings, macros, clusters, templates, new ids | `hostdeck-core` |
+| `hostdeck-secrets` | `crates/hostdeck-secrets` | saved passwords and passphrases, in the Secret Service keyring (a keyring file in test runs) or the vault (a file encrypted with age and a master password), and moving them between the two | `hostdeck-core` |
 | `hostdeck-session` | `crates/hostdeck-session` | the messages between a running session and the window: output, input, resizes, questions, handing over to a local program, closing; desktop sessions (screen updates out, keys, pointer and clipboard in) and the framebuffer updates are drawn into; byte streams; the file types and copy loops SFTP and FTP share | nothing |
-| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding, starting `mosh-server`, byte streams to other hosts through jump hosts (for VNC) | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-term` | `crates/hostdeck-term` | terminals over a byte stream: Telnet (protocol written in-house) and serial ports | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ssh` | `crates/hostdeck-ssh` | the built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the terminal session, SFTP files and transfers, tunnels (local, remote, SOCKS), X11 and agent forwarding, starting `mosh-server`, byte streams to other hosts through jump hosts (for VNC), making new SSH keys | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-term` | `crates/hostdeck-term` | terminals over a byte stream: Telnet (protocol written in-house), serial ports and a local program's pty; sending Wake-on-LAN | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ftp` | `crates/hostdeck-ftp` | the FTP and FTPS file browser's session | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-vnc` | `crates/hostdeck-vnc` | the VNC (RFB) session on a byte stream the caller opens: login, screen updates, input, clipboard | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-rdp` | `crates/hostdeck-rdp` | the RDP session on a byte stream the caller opens: TLS and the server certificate check, NLA or TLS login, screen updates, pointer, input as scancodes, the text clipboard; and running FreeRDP in its own window as the fallback | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, the remote desktop view, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc`, `hostdeck-rdp` |
+| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, the remote desktop view, the command palette, templates, shared folders, theming | `hostdeck-core`, `hostdeck-automation`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc`, `hostdeck-rdp` |
 | `hostdeck-app` | `crates/hostdeck-app` | the binary: command line, starts the UI | `hostdeck-core`, `hostdeck-ui` |
 
 ### Planned components
@@ -46,12 +47,14 @@ Only `hostdeck-ui` and `hostdeck-app` use GTK. Only the `hostdeck-ssh`, `-term`,
 
 1. The user double-clicks a saved connection, types `local` into the quick-connect bar, or presses Ctrl+Shift+T (`hostdeck-ui`).
 2. `hostdeck-core` resolves the connection's settings through its folders (`Tree::resolve`), giving a `Spec`: title, protocol and full settings.
-3. The tab gets a VTE terminal that runs the user's shell, or the saved command through `sh -c`, in the saved working folder.
-4. A split asks the focused pane's `Spec` and starts the same thing again beside it. When a program exits its pane closes, and its tab when it was the last.
+3. The connection is prepared (see "Before and after a connection"), then the tab gets a VTE terminal. VTE makes a pty and starts the user's shell, or the saved command through it, in the saved working folder; `hostdeck-term` relays the pty as a session, so the output passes through the pane's output pipeline like any other session's.
+4. A split asks the focused pane's `Spec` and starts the same thing again beside it. When a program exits cleanly its pane closes, and its tab when it was the last; a failed one leaves its message and waits for Enter.
 
 ### Saving (now)
 
-Every change edits the in-memory `Tree`, then `hostdeck-store` writes it out: one file per connection, one directory per folder (`_folder.toml` holds the folder's name and settings). Writes are atomic, unchanged files aren't rewritten, and files the tree no longer has are removed.
+Every change edits the in-memory `Tree`, then `hostdeck-store` writes it out: one file per connection, one directory per folder (`_folder.toml` holds the folder's name and settings). Writes are atomic, unchanged files aren't rewritten, and connection and folder files the tree no longer has are removed; any other file, even a `.toml` one Hostdeck can't read as either, is left alone.
+
+A shared folder is a directory elsewhere (`AppSettings::shared_folders`), laid out the same way with its own `_folder.toml` at the top. Loading mounts each one as a top-level folder carrying its directory (`Folder::shared`); saving writes it back to that directory and leaves it out of `connections/`. A shared folder can't move into another folder; deleting it only drops it from the settings, so its files stay. Templates are connections kept in `templates.toml`, outside the tree.
 
 ### Opening an SSH connection (now)
 
@@ -59,7 +62,7 @@ Every change edits the in-memory `Tree`, then `hostdeck-store` writes it out: on
 2. `hostdeck-core` resolves the settings through the folders, fills gaps from the credential profile, and makes an `SshPlan`: the jump hosts in order, the target, the proxy for the first hop, keepalive, reconnect, and the keyring key each hop's password is saved under.
 3. `hostdeck-ssh` runs the plan on the tokio runtime (`Background` in the UI), off the window's thread: TCP (through the proxy if any) to the first hop, then a `direct-tcpip` channel through each hop to the next. Each hop checks its host key against `known_hosts` and logs in: key file or agent keys, then keyboard-interactive, then password.
 4. The session talks to the window only through `hostdeck-session` channels. Output, status lines and questions (unknown host key, password, passphrase, prompts) come in; keys, resizes and the answers go out. A slow host can't freeze the window.
-5. `hostdeck-ui` shows questions as dialogs. A password or passphrase saved in `hostdeck-secrets` is used without asking; a typed one is saved only after it works, and only if the user switched "Save in Keyring" on.
+5. `hostdeck-ui` shows questions as dialogs. A password or passphrase saved in `hostdeck-secrets` is used without asking; a typed one is saved only after it works, and only if the user switched "Save in Keyring" (or "Save in Vault") on. With the vault chosen and locked, its master password is asked first, once for all the connections starting together.
 6. When the session ends the pane shows why and waits for Enter; with Reconnect on, a dropped connection reconnects by itself after 5 seconds. A clean logout closes the pane.
 
 ### Files over SFTP (now)
@@ -84,7 +87,29 @@ Both are switched on per connection (Settings, inherited through folders), off b
 
 ### Mosh, Docker and Kubernetes (now)
 
-These run a local program in the pane's VTE terminal. For Mosh, `hostdeck-ssh` logs in with the usual plan, runs `mosh-server new` on an exec channel, reads its `MOSH CONNECT port key` line and sends `Event::Handoff`; the pane then runs `mosh-client` with the key in `MOSH_KEY` (never on the command line). Docker and Kubernetes start `docker exec -it` or `kubectl exec -it` straight away, with arguments built in core. A missing program, or a program that exits with an error, leaves a message and waits for Enter; a clean exit closes the pane.
+These run a local program on the pane's pty, as for a local terminal. For Mosh, `hostdeck-ssh` logs in with the usual plan, runs `mosh-server new` on an exec channel, reads its `MOSH CONNECT port key` line and sends `Event::Handoff`; the pane then runs `mosh-client` with the key in `MOSH_KEY` (never on the command line). Docker and Kubernetes start `docker exec -it` or `kubectl exec -it` straight away, with arguments built in core. A missing program, or a program that exits with an error, leaves a message and waits for Enter; a clean exit closes the pane.
+
+### Before and after a connection (now)
+
+Every connection (terminal, desktop or FTP) is prepared in `hostdeck-ui`'s `connect_prep` before its session starts:
+
+1. The `<ASK:…>` and `<HIDDEN:…>` questions in its settings (and its expect replies) are asked in one dialog.
+2. `hostdeck-core` fills in `<V:name>` (the connection's and its folders' variables over the global ones in Preferences), `<ENV:NAME>` and the answers, in every text setting.
+3. If it names a MAC address, `hostdeck-term` sends the Wake-on-LAN packet (built in core) to the broadcast address, unless the host's port already answers; a direct connection then waits up to a minute for the port, and connects anyway after that.
+4. Its command before runs through `/bin/sh -c` with `HOSTDECK_NAME`, `_HOST`, `_USER` and `_PORT` set; its output shows as status lines, and a failure stops the connection with the command's last line.
+5. When the session ends (or the tab closes, or an FTP connection is let go), its command after starts; nothing waits for it.
+
+### Importing (now)
+
+Import Connections… reads the chosen files in `hostdeck-ui`, and `hostdeck-import` decodes them (UTF-8, UTF-16 with a byte-order mark, or Windows-1252), tells which tool wrote each one, and parses each tool's files into one `ImportedTree`: folders, connections without ids, and a line for everything left out (saved passwords always are). The window adds each tool's tree as a new top-level folder, saves (which gives the ids), and shows one summary.
+
+### Saved passwords and the vault (now)
+
+`hostdeck-secrets`'s `Store` sends every saved secret to the place chosen in Preferences: the Secret Service keyring, or the vault. The vault is one file, `vault.age` in the settings folder, holding a TOML table of secrets encrypted with age's passphrase (scrypt) mode; it is read whole when unlocked and written whole (to a new file, then renamed) after each change. It stays unlocked until Hostdeck quits or the user locks it. Changing the choice moves every saved secret across, then removes it from where it was.
+
+### Terminal automation (now)
+
+A terminal pane's output goes through `PaneOutput` before VTE shows it. `hostdeck-automation` splits it into text and escape sequences: the session log gets plain text lines (escapes dropped, hidden answers masked) in a 0600 file; the expect rules see the visible text and their replies are typed back; the highlight rules from Preferences wrap matches in colour, then restore the program's own style. Typed keys go through `typing`, which sends them to the pane, every pane of a shared tab, or every terminal, and keeps them while a macro is recorded. A macro is typed back piece by piece, a pause after each Enter. A cluster opens its connections in one shared tab, in a grid. `hostdeck connect NAME --macro MACRO` reaches a running copy through GApplication's D-Bus actions.
 
 ### FTP (now)
 
@@ -146,4 +171,10 @@ An FTP connection has no terminal: opening it shows the Files page, which connec
 - **RDP certificate before password, with one quiet reconnect**: the user is asked for the certificate, user name and password in that order, all after TLS and before NLA, so nothing secret goes to an unchecked server. Servers drop a connection left waiting in the login, so a login that took more than 5 s of the user's time and then failed with a dropped connection is tried once more on a new stream, without asking again.
 - **FreeRDP's log through a file**: FreeRDP buffers its console output until it exits, so Hostdeck sets `WLOG_APPENDER=FILE` and reads the file as it grows, in a 0700 folder under the cache, deleted after each run. A note it logs only after logging in (`gdi_init_ex`) tells Hostdeck when to save a kept password and say the window is open; `ERRCONNECT_` errors say why it stopped.
 - **IronRDP's futures are boxed where they are made**: rustc can't prove its connection, read and write futures may move between threads when they are nested in futures that borrow (a known higher-ranked lifetime limit), so `hostdeck-rdp` boxes them as `Sendable` at the call.
+- **Packages for milestone 8** (approved by the user): `regex` (MIT/Apache-2.0, already built for other packages) for expect rules and keyword highlighting, with linear-time matching that is safe on untrusted output; `age` (MIT/Apache-2.0) for the vault file, in its passphrase (scrypt) mode; `yaml-rust2` (MIT/Apache-2.0) to read Ásbrú's YAML for the importer. MobaXterm, Remmina and PuTTY files are INI-style and read in-house. The planned `hostdeck-automation` crate (on `hostdeck-core`, used by `hostdeck-ui`) is approved with them. `rustix` (Apache-2.0/MIT, already built for zbus) in `hostdeck-term`, to wait for a local program's pty output with a timeout: tokio's `AsyncFd` needs `unsafe` to register a file, and GLib's fd watches moved to crates that aren't built.
+- **The vault in age's passphrase mode** (age approved by the user): a well-reviewed format that `age` and `rage` can open too, so the user is never locked into Hostdeck. age picks a scrypt cost of about a second here, so unlocking and each save take that long; saves run on tokio's blocking threads. The master password is held in memory while unlocked and never written anywhere. age 0.13 brings 41 packages, among them its translation crates (`i18n-embed`, `fluent`, `rust-embed`) and `basic-toml`, which the advisory database lists as unmaintained (a warning, not a vulnerability). age 0.11 was refused: it pulls in `curve25519-dalek` 4, which has RUSTSEC-2026-0620.
+- **Keys made with russh's own `ssh-key`**, so the key generator needs no new package. Its random numbers come from `/dev/urandom` through a twenty-line `rand_core` adapter in `hostdeck-ssh`, because a direct `getrandom` or `rand` would be a new dependency. Files are created, never replaced: the private key 0600, the public key 0644.
+- **Every terminal program on a pty Hostdeck reads**: VTE still makes the pty and starts the program (so job control and the terminal size work as before), but the output goes through `hostdeck-term`'s relay rather than straight into VTE. One pipeline then serves SSH, Telnet, serial and local programs alike: expect rules, highlighting and logs see everything, and a program's end is a session event like any other.
+- **Ásbrú-style variables**: `<V:name>`, `<ENV:NAME>`, `<ASK:question>` and `<HIDDEN:question>`, filled in once per connection before it starts. Other text in angle brackets is left alone, so shell redirections in commands keep working. Hidden answers are never saved, and the session log masks them.
+- **Highlighting by rewriting the stream**: VTE's own regex matches only underline text under the pointer, they can't colour it, so matches are wrapped in SGR escapes before VTE sees the bytes. Highlighting stops at escape sequences, so a word the program itself splits with colours isn't matched.
 - **Watch rdw**: GNOME's Rust GTK4 remote-desktop widgets (VNC, RDP on IronRDP, SPICE). They aren't published yet; adopt them if they stabilise. They're also the likely route to SPICE.

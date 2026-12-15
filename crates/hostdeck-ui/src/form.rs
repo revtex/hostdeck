@@ -12,11 +12,18 @@ pub fn entry(title: &str, value: Option<&str>) -> adw::EntryRow {
 }
 
 pub fn group(title: &str, description: &str, rows: &[&gtk::Widget]) -> adw::PreferencesGroup {
+    let group = titled(title, description);
+    rows.iter().for_each(|row| group.add(*row));
+    group
+}
+
+/// An empty group with a plain-text `description` (libadwaita reads descriptions as markup, so
+/// `<V:name>` would otherwise vanish).
+pub fn titled(title: &str, description: &str) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title(title).build();
     if !description.is_empty() {
-        group.set_description(Some(description));
+        group.set_description(Some(&gtk::glib::markup_escape_text(description)));
     }
-    rows.iter().for_each(|row| group.add(*row));
     group
 }
 

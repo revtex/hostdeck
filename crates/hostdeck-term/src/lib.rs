@@ -1,14 +1,18 @@
-//! Hostdeck terminals over a plain byte stream: Telnet (the protocol is written here) and serial
-//! ports. Like SSH sessions they talk to the window only through a [`hostdeck_session`] channel
+//! Hostdeck terminals over a plain byte stream: Telnet (the protocol is written here), serial
+//! ports, and local programs on a pseudo-terminal; also Wake-on-LAN, sent before connecting.
+//! Like SSH sessions, terminals talk to the window only through a [`hostdeck_session`] channel
 //! pair and run on the tokio runtime the caller passes in.
 
+mod pty;
 mod serial;
 mod telnet;
 mod telnet_proto;
+pub mod wake;
 
 use hostdeck_core::term_plan::{SerialPlan, TelnetPlan};
 use hostdeck_session::{Event, Session};
 
+pub use pty::{PtyRun, start_pty};
 pub use serial::ports as serial_ports;
 
 /// Starts a Telnet terminal session. It ends with `Event::Closed(None)` when the server or the

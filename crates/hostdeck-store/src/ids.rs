@@ -57,6 +57,14 @@ fn fresh(id: &mut String, seen: &mut HashSet<String>) -> bool {
 }
 
 /// The same for credential profiles.
+/// Gives every item of a list (macros, clusters) an id of its own.
+pub fn ensure_each<'a>(ids: impl Iterator<Item = &'a mut String>) {
+    let mut seen = HashSet::new();
+    for id in ids {
+        fresh(id, &mut seen);
+    }
+}
+
 pub fn ensure_profile_ids(profiles: &mut [CredentialProfile]) {
     let mut seen = HashSet::new();
     for profile in profiles {

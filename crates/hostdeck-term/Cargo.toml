@@ -8,6 +8,7 @@ repository.workspace = true
 [dependencies]
 hostdeck-core.workspace = true
 hostdeck-session.workspace = true
+rustix.workspace = true
 serialport.workspace = true
 tokio.workspace = true
 

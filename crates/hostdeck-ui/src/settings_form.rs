@@ -4,10 +4,12 @@
 
 use adw::prelude::*;
 
+use hostdeck_core::automation::Macro;
 use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::{Protocol, Settings};
 use hostdeck_core::proxy;
 
+use crate::automation_rows::AutomationRows;
 use crate::form::{combo, entry, group, parse_port, parse_seconds, text};
 use crate::protocol_rows::{self, ProtocolRows};
 
@@ -33,12 +35,14 @@ pub struct SettingsForm {
     working_dir: adw::EntryRow,
     /// Serial, Kubernetes and FTP rows.
     extra: ProtocolRows,
+    /// Commands before and after, macro, log, variables, expect rules.
+    automation: AutomationRows,
     /// Lists the serial ports found, for the host row.
     ports: gtk::MenuButton,
 }
 
 impl SettingsForm {
-    pub fn new(s: &Settings, profiles: &[CredentialProfile]) -> SettingsForm {
+    pub fn new(s: &Settings, (profiles, macros): (&[CredentialProfile], &[Macro])) -> SettingsForm {
         let (credentials, profile_ids) = profile_row(s.credentials.as_deref(), profiles);
         SettingsForm {
             host: entry("Host", s.host.as_deref()),
@@ -57,6 +61,7 @@ impl SettingsForm {
             command: entry("Command", s.command.as_deref()),
             working_dir: entry("Start Folder", s.working_dir.as_deref()),
             extra: ProtocolRows::new(s),
+            automation: AutomationRows::new(s, macros),
             ports: protocol_rows::port_picker(),
             credentials,
             profile_ids,
@@ -69,6 +74,7 @@ impl SettingsForm {
         protocol_rows::fill_from(&self.ports, &self.host);
         let mut groups = self.common_groups(note).to_vec();
         groups.extend(self.extra.groups());
+        groups.extend(self.automation.groups());
         groups.iter().zip(protocol_rows::SECTIONS).for_each(|(g, name)| g.set_widget_name(name));
         groups
     }
@@ -83,6 +89,7 @@ impl SettingsForm {
         self.user.set_visible(protocol_rows::uses(protocol, "user"));
         self.ports.set_visible(protocol == Protocol::Serial);
         self.extra.show_for(protocol);
+        self.automation.show_for(protocol);
     }
 
     fn common_groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {
@@ -124,6 +131,7 @@ impl SettingsForm {
             ..Settings::default()
         };
         self.extra.read_into(&mut settings)?;
+        self.automation.read_into(&mut settings)?;
         Ok(settings)
     }
 }

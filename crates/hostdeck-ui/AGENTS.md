@@ -2,46 +2,61 @@
 
 ## Purpose
 
-The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE terminals, dialogs, the tunnels manager, preferences and theming. The only crate that uses GTK.
+The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE terminals, dialogs, the tunnels manager, terminal automation (macros, clusters, shared typing, expect rules, highlighting, session logs), preferences and theming. The only crate that uses GTK.
 
 ## Ownership
 
-- `src/lib.rs`: `run()`: the application, the stylesheet, stale edit copies removed at startup, the window on activate, and this run's edit copies removed at exit.
+- `src/lib.rs`: `run(open)`: the application, the stylesheet, stale edit copies removed at startup, the window on activate, a connection the command line asked for, and this run's edit copies removed at exit.
+- `src/remote_open.rs`: `Open` and the `open-connection` app action behind `hostdeck connect NAME [--macro MACRO]`; GApplication passes it to a running copy over D-Bus.
 - `src/style.css`: terminal and pane-separator styles, using libadwaita CSS variables only.
-- `src/ui.rs`: `Ui`, the shared context every callback reaches through a weak reference: state, main widgets, open terminals and what each one runs.
-- `src/state.rs`: `State` (store, tree, profiles, app settings), `Spec` (what a terminal pane runs) and its `SshPlan`.
-- `src/background.rs`: `Background`, the tokio runtime sessions run on, `run()` for one job awaited from the window, and the keyring calls.
-- `src/keyring.rs`: saving and forgetting secrets from the window, with a toast on failure.
+- `src/ui.rs`: `Ui`, the shared context every callback reaches through a weak reference: state, main widgets, open terminals and what each one runs; `toast`, shown on the Preferences dialog while it is open.
+- `src/state.rs`: `State` (store, tree, profiles, app settings, macros, clusters), `Spec` (what a terminal pane runs) and its `SshPlan`.
+- `src/background.rs`: `Background`, the tokio runtime sessions run on, `run()` for one job awaited from the window, and the saved-password calls through `hostdeck_secrets::Store`.
+- `src/keyring.rs`: saving and forgetting secrets (keyring or vault) from the window, with a toast on failure.
+- `src/vault_ui.rs`: asking for the vault's master password when a saved one is needed (one question for every connection waiting) and for a new master password, twice (tested).
+- `src/keygen_dialog.rs`: Generate SSH Key (main menu): type, comment, passphrase twice, file; the new public key to copy.
 - `src/window.rs`: builds the main window (header bar, quick-connect entry, sidebar pages Connections and Files, and tab area).
 - `src/sidebar.rs`, `src/sidebar_rows.rs`: the connection tree with search, its rows and their right-click menus.
 - `src/items.rs`: the keys sidebar rows and actions use for folders and connections; protocol icons.
 - `src/tabs.rs`: the tab area, opening a connection in a tab, splitting and closing panes (`PaneHost`), tabs dragged out into windows.
-- `src/panes.rs`: nested `gtk::Paned` splits inside a tab.
-- `src/session_start.rs`: what a remote pane runs for its protocol: an SSH, Mosh, Telnet or serial session, or `docker`/`kubectl` straight away; a missing helper program is a message.
-- `src/session_pane.rs`: a session in a terminal pane: connecting, keys and resizes, status lines, a handoff to a local program (Mosh), the ended message, Enter and auto reconnect; for SSH it tells the files page when its connection comes and goes.
-- `src/desktop_pane.rs`: a VNC or RDP tab: its widgets (picture, toolbar, status card), the room it has (which an RDP desktop is sized to), status, the ended message, Connect Again and auto reconnect. The tab's widgets hold the pane and closing the tab ends the session. `src/desktop_start.rs`: starting the session: VNC, RDP in the tab, or RDP in FreeRDP's own window (a missing FreeRDP says so), each with the stream opener (through jump hosts or directly). `src/desktop_draw.rs`: screen updates into the framebuffer, a new texture at most every 15 ms while it changes (a timer, since a frame clock tick comes too rarely while nothing else moves), JPEG rectangles, the remote pointer, bell, remote clipboard, scaling. `src/desktop_input.rs`: keys (held keys let go on focus loss), pointer and wheel mapped to the remote screen, Ctrl+Alt+Delete, the local clipboard sent when it changes.
+- `src/panes.rs`: nested `gtk::Paned` splits inside a tab, and every terminal in one.
+- `src/session_start.rs`: what a terminal pane runs for its protocol: an SSH, Mosh, Telnet or serial session, or a local program (the shell or saved command, `docker`, `kubectl`); a missing helper program is a message.
+- `src/connect_prep.rs`: before any connection opens (terminal, desktop or FTP): its `<ASK:…>`/`<HIDDEN:…>` questions, its variables filled in (`Ready`), its computer woken (Wake-on-LAN, unless it answers already; a direct connection waits up to a minute), its command before (waited for; a failure stops it); its command after (`run_after`, `After` on drop).
+- `src/local_pty.rs`: running a local program on a pty VTE makes, relayed by `hostdeck_term::start_pty`, so its output passes through the pane's pipeline; its end and exit status become `Event::Closed`.
+- `src/session_pane.rs`: a terminal pane's session (`Link`: starting, live, down): preparing and starting it, keys and resizes (and the pty's size), the ended message, Enter to reconnect; for SSH it tells the files page when its connection comes and goes. `src/pane_follow.rs`: follows a session's events: output through the pipeline with expect replies typed back, questions, the macro once connected, Mosh's hand-over to its client, auto reconnect; when it ends, the log is closed and the command after runs. `src/pane_output.rs`: `PaneOutput`, a pane's output pipeline: highlighting, expect rules, the session log file (0600 in a 0700 folder, hidden answers masked).
+- `src/desktop_pane.rs`: a VNC or RDP tab: its widgets (picture, toolbar, status card), the room it has (which an RDP desktop is sized to), preparing the connection, status, the ended message and command after, Connect Again and auto reconnect. The tab's widgets hold the pane and closing the tab ends the session. `src/desktop_start.rs`: starting the session: VNC, RDP in the tab, or RDP in FreeRDP's own window (a missing FreeRDP says so), each with the stream opener (through jump hosts or directly). `src/desktop_draw.rs`: screen updates into the framebuffer, a new texture at most every 15 ms while it changes (a timer, since a frame clock tick comes too rarely while nothing else moves), JPEG rectangles, the remote pointer, bell, remote clipboard, scaling. `src/desktop_input.rs`: keys (held keys let go on focus loss), pointer and wheel mapped to the remote screen, Ctrl+Alt+Delete, the local clipboard sent when it changes.
 - `src/files_view.rs`: `FilesView`, the files page: which source it shows (an SSH pane or an FTP connection), the folder shown, loading lists off the window's thread. `src/remote_files.rs`: `RemoteFiles`, SFTP or FTP behind one set of calls. `src/ftp_open.rs`: opening an FTP connection in the page and answering its password question. `src/files_rows.rs`: a file's row and its menu. `src/files_actions.rs`: the page's actions (up, home, refresh, new folder, upload, open, download, rename, delete) and dropped files.
 - `src/transfers.rs`: the transfer queue under the file list: a row per transfer with progress and cancel.
 - `src/edit_remote.rs`: edit-in-place: download to a private cache folder, open with the desktop's app, upload on each save, clean up.
 - `src/tunnels.rs`: `Tunnels`, which saved tunnels are running and why one stopped. `src/tunnel_manager.rs`: the Tunnels dialog. `src/tunnel_form.rs`: the add and edit dialog.
 - `src/prompts.rs`: the SSH questions as dialogs: trust a host, password or passphrase (with Save in Keyring), keyboard-interactive prompts.
-- `src/terminal.rs`: creating VTE terminals, fonts, colours, copy and paste, starting local programs (`Program`: arguments, extra environment, folder).
+- `src/terminal.rs`: creating VTE terminals, fonts, colours, copy and paste.
+- `src/typing.rs`: where typed keys go: the pane, every pane of a shared tab (marked with a keyboard), or every terminal; keys kept while a macro is recorded.
+- `src/macros.rs`: recording, naming and playing macros (a pause after each Enter). `src/macro_editor.rs`: Manage Macros (keys in caret notation). `src/clusters.rs`: opening a saved cluster as one shared tab in a grid of panes. `src/cluster_editor.rs`: Manage Clusters. `src/item_list.rs`: the list dialog both managers use. `src/automation_menu.rs`: the main menu's typing, Macros and Clusters entries, rebuilt when they change.
 - `src/launch.rs`: the command and working folder for a local terminal, and how a program ended (tested).
 - `src/actions.rs`: every window action and keyboard shortcut.
-- `src/commands.rs`: what the actions do: open, duplicate, delete, quick connect, SSH config import, forget saved passwords.
-- `src/form.rs`, `src/settings_form.rs`, `src/editor.rs`, `src/folder_editor.rs`: the connection and folder dialogs. `src/protocol_rows.rs`: the serial, Kubernetes, FTP and remote desktop rows (FreeRDP's own window only for RDP), which settings each protocol uses (tested), and the serial port picker.
-- `src/prefs.rs`: the Preferences dialog (General; Connections with the default proxy). `src/profiles.rs`: the credential profile list and dialog. `src/about.rs`: the About dialog.
+- `src/palette.rs`: the command palette (Ctrl+Shift+P): menu commands with their shortcuts, connections, macros, clusters and templates, filtered as typed (`search::words_match`); Up, Down and Enter.
+- `src/templates.rs`: templates: Save as Template, the + menu's New from Template submenu, Manage Templates.
+- `src/import_dialog.rs`: Import Connections…: reads the chosen files, groups them by the tool that wrote them (`hostdeck_import::detect`), adds each tool's tree as a new top-level folder, and shows one summary of what was imported and left out (tested).
+- `src/shared.rs`: shared folders: the Preferences group (add with a folder chooser, remove), Reload Connections, and Stop Sharing in place of deleting a shared folder.
+- `src/commands.rs`: what the actions do: open, duplicate, delete (a shared folder is only stopped sharing), quick connect, SSH config import, forget saved passwords.
+- `src/form.rs` (with `titled`, a group whose description is plain text, not markup), `src/settings_form.rs`, `src/editor.rs`, `src/folder_editor.rs`: the connection and folder dialogs (the connection dialog also edits templates, without a folder). `src/automation_rows.rs`: their Automation, Wake-on-LAN and Variables groups (commands before and after, macro once connected, session log, MAC and broadcast address). `src/expect_rows.rs`: their expect rules editor. `src/protocol_rows.rs`: the serial, Kubernetes, FTP and remote desktop rows (FreeRDP's own window only for RDP), which settings each protocol uses (tested), and the serial port picker.
+- `src/prefs.rs`: the Preferences dialog (General; Connections with the default proxy and shared folders). `src/prefs_automation.rs`: its Automation page (global variables, highlighting rules, log folder). `src/prefs_passwords.rs`: its Passwords group: keyring or vault (moving saved passwords across), change the master password, lock the vault. `src/profiles.rs`: the credential profile list and dialog. `src/about.rs`: the About dialog.
 
 ## Local Contracts
 
-- Depends on `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc`, `gtk`, `adw`, `vte` and `tokio`.
+- Depends on `hostdeck-automation`, `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc`, `gtk`, `adw`, `vte` and `tokio`.
 - Sessions run on the `Background` runtime and reach the window only through `hostdeck-session` channels awaited in `glib` futures; no GTK object leaves the window's thread.
-- Passwords and passphrases are never written to files or logs; they go to the keyring only when the user switches Save in Keyring on.
+- Passwords and passphrases are never written to files or logs; they are saved (in the keyring, or the encrypted vault) only when the user switches Save on. The vault's master password is never saved.
+- Group descriptions are markup to libadwaita: plain text goes through `form::titled` (or `form::group`), which escapes it.
 - Colours come only from libadwaita CSS variables, so the Legion theme applies when it is installed. Terminal palettes come from `hostdeck_core::colours`, chosen by how light the text colour is.
 - Callbacks hold weak references to `Ui` and call named functions; decisions that can be tested live in plain functions (here or in core).
 - Every change to connections goes through `Ui::tree_changed`, which saves and refreshes the sidebar; a failed save is shown as a toast.
 - A desktop pane holds its widgets only weakly; the tab's widgets hold the pane, so closing the tab drops it and ends the session. Widget callbacks hold the pane weakly too.
 - Local helper programs (`mosh-client`, `docker`, `kubectl`) are looked up on `PATH` before use; a secret a program needs goes in its environment, never its arguments.
+- Every terminal pane's program runs on a pty Hostdeck reads (`local_pty`), never `vte::Terminal::spawn`, so expect rules, highlighting and logs see all output.
+- A session log never holds an answer given to a `<HIDDEN:…>` question; patterns are checked with `hostdeck_automation::pattern` before they are saved.
+- Something opened from the main menu that needs the keyboard focus takes it after the menu has closed (`clusters::MENU_CLOSING`): the closing menu gives focus back to where it was.
 - A connection's dialog shows only the groups its protocol uses (`protocol_rows::uses`); a folder's shows them all.
 - A `gio::SimpleActionGroup` is inserted on its widget before the buttons that use it are built; GTK doesn't see a group added later. Lists that update often change rows in place rather than rebuilding.
 

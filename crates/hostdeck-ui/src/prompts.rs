@@ -2,6 +2,7 @@
 //! key passphrase (with "Save in Keyring"), and a server's own prompts such as one-time codes.
 //! Saved passwords are used without asking, unless the server just turned one down.
 
+use hostdeck_core::app_settings::PasswordStore;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -73,17 +74,25 @@ impl Asker {
     }
 
     async fn secret(&self, ask: SecretAsk, reply: Reply) {
+        crate::vault_ui::ready(&self.ui).await;
         if !ask.retry
             && let Some(saved) = self.ui.background.secret(ask.key.clone()).await
         {
             let _ = reply.send(Answer::Secret { value: saved, save: false });
             return;
         }
-        let problem = self.ui.background.keyring_problem().await;
+        let problem = self.ui.background.password_problem().await;
         self.secret_dialog(&ask, problem, reply);
     }
 
-    fn secret_dialog(&self, ask: &SecretAsk, keyring_problem: Option<String>, reply: Reply) {
+    fn save_title(&self) -> &'static str {
+        match self.ui.background.passwords().choice() {
+            PasswordStore::Keyring => "Save in Keyring",
+            PasswordStore::Vault => "Save in Vault",
+        }
+    }
+
+    fn secret_dialog(&self, ask: &SecretAsk, problem: Option<String>, reply: Reply) {
         let body = if ask.retry {
             format!("That didn\u{2019}t work. {}:", ask.body)
         } else {
@@ -91,9 +100,8 @@ impl Asker {
         };
         let dialog = connect_dialog(ask.heading, &body);
         let entry = adw::PasswordEntryRow::builder().title(ask.heading).activates_default(true).build();
-        let save =
-            adw::SwitchRow::builder().title("Save in Keyring").sensitive(keyring_problem.is_none()).build();
-        save.set_subtitle(keyring_problem.as_deref().unwrap_or_default());
+        let save = adw::SwitchRow::builder().title(self.save_title()).sensitive(problem.is_none()).build();
+        save.set_subtitle(problem.as_deref().unwrap_or_default());
         dialog.set_extra_child(Some(&boxed_list(&[entry.upcast_ref(), save.upcast_ref()])));
         let e = entry.clone();
         on_response(&dialog, reply, move |response| match response {

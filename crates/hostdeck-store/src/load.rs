@@ -1,5 +1,6 @@
-//! Reads the connections directory back into a tree. A file that can't be read is skipped and
-//! reported, so one bad file never hides the rest.
+//! Reads the connections directory back into a tree, with each shared directory as a folder at
+//! the top. A file that can't be read is skipped and reported, so one bad file never hides the
+//! rest.
 
 use std::fs;
 use std::path::Path;
@@ -24,6 +25,31 @@ pub fn load(dir: &Path) -> Loaded {
         loaded.root.sort();
     }
     loaded
+}
+
+/// Adds the shared directory `dir` to the top of `loaded` as one folder, named by its
+/// `_folder.toml` or its directory. A missing directory, or a name already taken, is reported.
+pub fn mount(loaded: &mut Loaded, dir: &Path) {
+    if !dir.is_dir() {
+        return loaded.problems.push(format!("{}: the shared folder isn\u{2019}t there", dir.display()));
+    }
+    let mut folder = read_folder(dir, &mut loaded.problems);
+    if loaded.root.folders.iter().any(|f| f.name == folder.name) {
+        let why = format!("a folder named \u{201c}{}\u{201d} is already at the top", folder.name);
+        return loaded.problems.push(format!("{}: {why}", dir.display()));
+    }
+    folder.sort();
+    folder.shared = Some(dir.to_string_lossy().into_owned());
+    loaded.root.folders.push(folder);
+}
+
+/// Whether the file at `path` is one Hostdeck wrote: a connection or a folder's settings.
+pub fn is_ours(path: &Path) -> bool {
+    let mut ignored = Vec::new();
+    match path.file_name().is_some_and(|n| n == FOLDER_FILE) {
+        true => read_toml::<FolderFile>(path, &mut ignored).is_some(),
+        false => read_toml::<Connection>(path, &mut ignored).is_some(),
+    }
 }
 
 fn read_folder(dir: &Path, problems: &mut Vec<String>) -> Folder {

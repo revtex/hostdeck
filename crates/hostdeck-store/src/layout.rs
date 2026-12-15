@@ -36,6 +36,16 @@ pub fn plan(root: &Folder) -> Result<Plan, toml::ser::Error> {
     Ok(plan)
 }
 
+/// The files for a shared folder, relative to its own directory, its `_folder.toml` included.
+pub fn plan_shared(folder: &Folder) -> Result<Plan, toml::ser::Error> {
+    let mut plan = Plan::new();
+    add_folder(folder, Path::new(""), &mut plan)?;
+    let file = FolderFile { name: folder.name.clone(), settings: folder.settings.clone() };
+    plan.insert(PathBuf::from(FOLDER_FILE), toml::to_string(&file)?);
+    Ok(plan)
+}
+
+/// Adds the files for `folder` in `dir`; shared folders are left out, as they have their own.
 fn add_folder(folder: &Folder, dir: &Path, plan: &mut Plan) -> Result<(), toml::ser::Error> {
     let mut used = HashSet::from([FOLDER_FILE.trim_end_matches(".toml").to_string()]);
     if !dir.as_os_str().is_empty() {
@@ -46,7 +56,7 @@ fn add_folder(folder: &Folder, dir: &Path, plan: &mut Plan) -> Result<(), toml::
         let stem = unique(&slug(&connection.name), &mut used);
         plan.insert(dir.join(format!("{stem}.toml")), connection_text(connection)?);
     }
-    for child in &folder.folders {
+    for child in folder.folders.iter().filter(|f| f.shared.is_none()) {
         let name = unique(&slug(&child.name), &mut used);
         add_folder(child, &dir.join(name), plan)?;
     }

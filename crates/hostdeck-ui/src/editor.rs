@@ -1,4 +1,5 @@
-//! The connection dialog: name, protocol, folder, tags, and the settings form.
+//! The connection dialog: name, protocol, folder, tags, and the settings form. It also edits
+//! templates, which have no folder.
 
 use std::rc::Rc;
 
@@ -18,10 +19,16 @@ pub enum Target {
     New(FolderPath),
     /// The saved one with this id.
     Existing(String),
+    /// A new one filled from the template with this id, to go in this folder.
+    FromTemplate(FolderPath, String),
+    /// A template: a new one, or the saved one with this id. `done` runs once it is saved.
+    Template(Option<String>, Rc<dyn Fn()>),
 }
 
 struct Fields {
     base: Connection,
+    /// Set when the dialog edits a template: what to run once it is saved.
+    template: Option<Rc<dyn Fn()>>,
     name: adw::EntryRow,
     protocol: adw::ComboRow,
     folder: adw::ComboRow,
@@ -32,8 +39,13 @@ struct Fields {
 
 pub fn edit(ui: &Rc<Ui>, target: Target) {
     let Some((base, folder)) = starting_point(ui, &target) else { return };
-    let title = if base.id.is_empty() { "New Connection" } else { "Edit Connection" };
-    let fields = Rc::new(fields(ui, base, &folder));
+    let title = title(&target);
+    let mut fields = fields(ui, base, &folder);
+    if let Target::Template(_, done) = target {
+        fields.template = Some(done);
+        fields.folder.set_visible(false);
+    }
+    let fields = Rc::new(fields);
     let page = adw::PreferencesPage::new();
     page.add(&general_group(&fields));
     let groups = fields.form.groups("Leave a row empty to use the folder's setting.");
@@ -60,10 +72,34 @@ fn chosen_protocol(fields: &Fields) -> Protocol {
     Protocol::ALL.get(fields.protocol.selected() as usize).copied().unwrap_or_default()
 }
 
-fn starting_point(ui: &Ui, target: &Target) -> Option<(Connection, FolderPath)> {
+fn title(target: &Target) -> &'static str {
     match target {
-        Target::New(folder) => Some((Connection::new("", Protocol::Local), folder.clone())),
-        Target::Existing(id) => ui.state.borrow().tree.find(id).map(|(path, c)| (c.clone(), path)),
+        Target::New(_) | Target::FromTemplate(..) => "New Connection",
+        Target::Existing(_) => "Edit Connection",
+        Target::Template(None, _) => "New Template",
+        Target::Template(Some(_), _) => "Edit Template",
+    }
+}
+
+fn starting_point(ui: &Ui, target: &Target) -> Option<(Connection, FolderPath)> {
+    let state = ui.state.borrow();
+    let template = |id: &str| state.templates.iter().find(|t| t.id == id).cloned();
+    match target {
+        Target::New(_) | Target::Template(None, _) => {
+            Some((Connection::new("", Protocol::Local), folder_or_top(target)))
+        }
+        Target::Existing(id) => state.tree.find(id).map(|(path, c)| (c.clone(), path)),
+        Target::FromTemplate(folder, id) => {
+            template(id).map(|t| (Connection { id: String::new(), name: String::new(), ..t }, folder.clone()))
+        }
+        Target::Template(Some(id), _) => template(id).map(|t| (t, FolderPath::new())),
+    }
+}
+
+fn folder_or_top(target: &Target) -> FolderPath {
+    match target {
+        Target::New(folder) => folder.clone(),
+        _ => FolderPath::new(),
     }
 }
 
@@ -77,11 +113,12 @@ fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
     Fields {
         name: form::entry("Name", Some(&base.name)),
         tags: form::entry("Tags (comma-separated)", Some(&base.tags.join(", "))),
-        form: SettingsForm::new(&base.settings, &ui.state.borrow().profiles),
+        form: SettingsForm::new(&base.settings, (&ui.state.borrow().profiles, &ui.state.borrow().macros)),
         protocol,
         folder: folder_row,
         folders,
         base,
+        template: None,
     }
 }
 
@@ -107,6 +144,11 @@ fn read(fields: &Fields) -> Result<(FolderPath, Connection), String> {
 
 fn save(ui: &Rc<Ui>, fields: &Fields) -> Result<(), String> {
     let (folder, connection) = read(fields)?;
+    if let Some(done) = &fields.template {
+        crate::templates::put(ui, connection)?;
+        done();
+        return Ok(());
+    }
     let mut state = ui.state.borrow_mut();
     let result = if connection.id.is_empty() {
         state.tree.add_connection(&folder, connection)

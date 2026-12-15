@@ -1,18 +1,18 @@
-//! Work off the window's thread: the tokio runtime SSH sessions run on, and the keyring. Results
+//! Work off the window's thread: the tokio runtime SSH sessions run on, and saved passwords. Results
 //! come back to the window's thread by awaiting these methods in `glib` futures.
 
 use std::sync::Arc;
 
-use hostdeck_secrets::Secrets;
-use tokio::sync::OnceCell;
+use hostdeck_core::app_settings::PasswordStore;
+use hostdeck_secrets::{Item, Store};
 
 /// Worker threads for network work; sessions are mostly idle, so a few is plenty.
 const WORKERS: usize = 2;
 
 pub struct Background {
     runtime: tokio::runtime::Runtime,
-    /// Opened the first time a secret is needed.
-    secrets: Arc<OnceCell<Secrets>>,
+    /// The keyring is opened the first time a secret is needed; the vault when unlocked.
+    passwords: Arc<Store>,
 }
 
 impl Background {
@@ -22,7 +22,7 @@ impl Background {
             .thread_name("hostdeck-io")
             .enable_all()
             .build()?;
-        Ok(Background { runtime, secrets: Arc::default() })
+        Ok(Background { runtime, passwords: Arc::new(Store::new(PasswordStore::default())) })
     }
 
     pub fn handle(&self) -> &tokio::runtime::Handle {
@@ -34,33 +34,32 @@ impl Background {
         self.runtime.spawn(job).await.ok()
     }
 
+    /// Where saved passwords are kept, and the vault.
+    pub fn passwords(&self) -> Arc<Store> {
+        self.passwords.clone()
+    }
+
     /// The secret saved under `key`, if any.
     pub async fn secret(&self, key: String) -> Option<String> {
-        let secrets = self.secrets.clone();
-        let job = self.runtime.spawn(async move { keyring(&secrets).await.get(&key).await });
-        job.await.ok().flatten()
+        let store = self.passwords.clone();
+        self.runtime.spawn(async move { store.get(&key).await }).await.ok().flatten()
     }
 
-    pub async fn save_secret(&self, key: String, label: String, value: String) -> Result<(), String> {
-        let secrets = self.secrets.clone();
-        let job = self.runtime.spawn(async move { keyring(&secrets).await.set(&key, &label, &value).await });
+    pub async fn save_secret(&self, item: Item) -> Result<(), String> {
+        let store = self.passwords.clone();
+        let job = self.runtime.spawn(async move { store.set(item).await });
         job.await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
-    pub async fn forget_secret(&self, key: String) -> Result<(), String> {
-        let secrets = self.secrets.clone();
-        let job = self.runtime.spawn(async move { keyring(&secrets).await.forget(&key).await });
+    pub async fn forget_secrets(&self, keys: Vec<String>) -> Result<(), String> {
+        let store = self.passwords.clone();
+        let job = self.runtime.spawn(async move { store.forget(keys).await });
         job.await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
-    /// Why passwords can't be saved, if they can't.
-    pub async fn keyring_problem(&self) -> Option<String> {
-        let secrets = self.secrets.clone();
-        let job = self.runtime.spawn(async move { keyring(&secrets).await.problem().map(str::to_string) });
-        job.await.unwrap_or_else(|e| Some(e.to_string()))
+    /// Why passwords can't be saved now, if they can't.
+    pub async fn password_problem(&self) -> Option<String> {
+        let store = self.passwords.clone();
+        self.runtime.spawn(async move { store.problem().await }).await.unwrap_or_else(|e| Some(e.to_string()))
     }
-}
-
-async fn keyring(cell: &OnceCell<Secrets>) -> &Secrets {
-    cell.get_or_init(Secrets::open).await
 }

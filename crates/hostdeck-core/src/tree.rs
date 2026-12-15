@@ -15,6 +15,8 @@ pub enum TreeError {
     NameTaken(String),
     /// A folder can't move into itself or one of its own subfolders.
     IntoItself,
+    /// A shared folder stays at the top level.
+    SharedStays,
 }
 
 impl std::fmt::Display for TreeError {
@@ -27,6 +29,7 @@ impl std::fmt::Display for TreeError {
                 write!(f, "this folder already has a folder called \u{201c}{name}\u{201d}")
             }
             TreeError::IntoItself => write!(f, "a folder can't go inside itself"),
+            TreeError::SharedStays => write!(f, "a shared folder stays at the top level"),
         }
     }
 }
@@ -63,6 +66,18 @@ impl Tree {
         let mut out = vec![Vec::new()];
         collect_paths(&self.root, &mut Vec::new(), &mut out);
         out
+    }
+
+    /// The id of the connection called `text`: its whole path (`prod/web/web-1`), or its name
+    /// alone; capitals and small letters alike. The first match wins.
+    pub fn named(&self, text: &str) -> Option<String> {
+        let text = text.trim().trim_matches('/').to_lowercase();
+        let full = |(path, c): &(FolderPath, &Connection)| {
+            path.iter().chain([&c.name]).map(|n| n.to_lowercase()).collect::<Vec<_>>().join("/")
+        };
+        let all = self.connections();
+        let found = all.iter().find(|entry| full(entry) == text);
+        found.or_else(|| all.iter().find(|(_, c)| c.name.to_lowercase() == text)).map(|(_, c)| c.id.clone())
     }
 
     /// The connection with this id, and its folder's path.
@@ -155,6 +170,9 @@ impl Tree {
             return Err(TreeError::IntoItself);
         }
         let name = path.last().ok_or(TreeError::NoSuchFolder)?;
+        if self.folder(path).is_some_and(|f| f.shared.is_some()) {
+            return Err(TreeError::SharedStays);
+        }
         check_free(self.folder(to).ok_or(TreeError::NoSuchFolder)?, name)?;
         let folder = self.remove_folder(path)?;
         let target = self.folder_mut(to)?;
@@ -223,6 +241,10 @@ mod tests {
             Some((path(&["prod", "web"]), "web-1".into()))
         );
         assert!(tree.find("9").is_none());
+        assert_eq!(tree.named("Prod/Web/web-1").as_deref(), Some("1"));
+        assert_eq!(tree.named("WEB-1").as_deref(), Some("1"));
+        assert_eq!(tree.named("/laptop").as_deref(), Some("2"));
+        assert!(tree.named("web").is_none());
         assert_eq!(tree.connections().len(), 2);
         assert_eq!(tree.folder_paths(), vec![path(&[]), path(&["prod"]), path(&["prod", "web"])]);
     }
@@ -268,6 +290,9 @@ mod tests {
         assert_eq!(tree.move_folder(&path(&["prod"]), &path(&["prod", "web"])), Err(TreeError::IntoItself));
         assert_eq!(tree.move_folder(&path(&["prod"]), &path(&["old"])), Ok(path(&["old", "prod"])));
         assert!(tree.find("1").is_some_and(|(p, _)| p == path(&["old", "prod", "web"])));
+        tree.add_folder(&[], "team").unwrap();
+        tree.folder_mut(&path(&["team"])).unwrap().shared = Some("/srv/team".into());
+        assert_eq!(tree.move_folder(&path(&["team"]), &path(&["old"])), Err(TreeError::SharedStays));
     }
 
     #[test]

@@ -1,7 +1,8 @@
-//! What the window works on: the connection tree, credential profiles, the app settings and the
-//! store that keeps them on disk. Shared by the window's parts as `Rc<RefCell<State>>`.
+//! What the window works on: the connection tree, credential profiles, the app settings, macros,
+//! clusters and the store that keeps them on disk. Shared by the window's parts as `Rc<RefCell<State>>`.
 
 use hostdeck_core::app_settings::AppSettings;
+use hostdeck_core::automation::{Cluster, Macro};
 use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::{Connection, Protocol, Settings};
 use hostdeck_core::rdp_plan::{self, RdpPlan};
@@ -15,6 +16,10 @@ pub struct State {
     pub tree: Tree,
     pub settings: AppSettings,
     pub profiles: Vec<CredentialProfile>,
+    pub macros: Vec<Macro>,
+    pub clusters: Vec<Cluster>,
+    /// Saved starting points for new connections.
+    pub templates: Vec<Connection>,
 }
 
 /// The state as read at start-up, and what couldn't be read.
@@ -44,12 +49,17 @@ impl Spec {
 impl State {
     /// Reads everything from the store, with a message for whatever couldn't be read.
     pub fn load(store: Store) -> Loaded {
-        let loaded = store.load_tree();
         let (settings, settings_problem) = store.load_settings();
+        let loaded = store.load_tree(&settings.shared_folders);
         let (profiles, profiles_problem) = store.load_profiles();
+        let (macros, macros_problem) = store.load_macros();
+        let (clusters, clusters_problem) = store.load_clusters();
+        let (templates, templates_problem) = store.load_templates();
         let mut problems = loaded.problems;
-        problems.extend(settings_problem.into_iter().chain(profiles_problem));
-        Loaded { state: State { store, tree: loaded.tree, settings, profiles }, problems }
+        let more = [settings_problem, profiles_problem, macros_problem, clusters_problem, templates_problem];
+        problems.extend(more.into_iter().flatten());
+        let tree = loaded.tree;
+        Loaded { state: State { store, tree, settings, profiles, macros, clusters, templates }, problems }
     }
 
     /// The spec for opening a saved connection.
@@ -69,6 +79,18 @@ impl State {
 
     pub fn save_profiles(&self) -> Result<(), String> {
         self.store.save_profiles(&self.profiles).map_err(|e| e.to_string())
+    }
+
+    pub fn save_macros(&self) -> Result<(), String> {
+        self.store.save_macros(&self.macros).map_err(|e| e.to_string())
+    }
+
+    pub fn save_clusters(&self) -> Result<(), String> {
+        self.store.save_clusters(&self.clusters).map_err(|e| e.to_string())
+    }
+
+    pub fn save_templates(&self) -> Result<(), String> {
+        self.store.save_templates(&self.templates).map_err(|e| e.to_string())
     }
 
     /// What an SSH pane has to do for `spec`, or what is missing.
@@ -125,7 +147,15 @@ mod tests {
         c.id = "1".into();
         tree.add_connection(&folder, c).unwrap();
         let store = Store::at("/nonexistent".into());
-        let state = State { store, tree, settings: AppSettings::default(), profiles: Vec::new() };
+        let state = State {
+            store,
+            tree,
+            settings: AppSettings::default(),
+            profiles: Vec::new(),
+            macros: Vec::new(),
+            clusters: Vec::new(),
+            templates: Vec::new(),
+        };
         let spec = state.spec("1").unwrap();
         assert_eq!(spec.id.as_deref(), Some("1"));
         assert!(state.ssh_plan(&spec).unwrap_err().contains("no host"));

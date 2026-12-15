@@ -2,42 +2,64 @@
 
 mod about;
 mod actions;
+mod automation_menu;
+mod automation_rows;
 mod background;
+mod cluster_editor;
+mod clusters;
 mod commands;
+mod connect_prep;
 mod desktop_draw;
 mod desktop_input;
 mod desktop_pane;
 mod desktop_start;
 mod edit_remote;
 mod editor;
+mod expect_rows;
 mod files_actions;
 mod files_rows;
 mod files_view;
 mod folder_editor;
 mod form;
 mod ftp_open;
+mod import_dialog;
+mod item_list;
 mod items;
+mod keygen_dialog;
 mod keyring;
 mod launch;
+mod local_pty;
+mod macro_editor;
+mod macros;
+mod palette;
+mod pane_follow;
+mod pane_output;
 mod panes;
 mod prefs;
+mod prefs_automation;
+mod prefs_passwords;
 mod profiles;
 mod prompts;
 mod protocol_rows;
 mod remote_files;
+mod remote_open;
 mod session_pane;
 mod session_start;
 mod settings_form;
+mod shared;
 mod sidebar;
 mod sidebar_rows;
 mod state;
 mod tabs;
+mod templates;
 mod terminal;
 mod transfers;
 mod tunnel_form;
 mod tunnel_manager;
 mod tunnels;
+mod typing;
 mod ui;
+mod vault_ui;
 mod window;
 
 use std::cell::RefCell;
@@ -49,12 +71,14 @@ use adw::prelude::*;
 use hostdeck_core::naming;
 use hostdeck_store::Store;
 
+pub use remote_open::Open;
+
 /// Our own widget styles. Colours come only from libadwaita's variables, so the desktop theme
 /// (Legion, through `~/.config/gtk-4.0/gtk.css`) or libadwaita's light/dark styles apply.
 const STYLE: &str = include_str!("style.css");
 
-/// Runs the app until its last window closes.
-pub fn run() -> ExitCode {
+/// Runs the app until its last window closes; `open` is a connection to open first.
+pub fn run(open: Option<Open>) -> ExitCode {
     let app = adw::Application::builder().application_id(naming::app_id()).build();
     // Keeps the main window's context alive as long as the app runs.
     let keep: Rc<RefCell<Option<Rc<ui::Ui>>>> = Rc::default();
@@ -62,7 +86,12 @@ pub fn run() -> ExitCode {
         load_css();
         edit_remote::clean_up_stale();
     });
-    app.connect_activate(move |app| activate(app, &keep));
+    let held = keep.clone();
+    app.connect_activate(move |app| activate(app, &held));
+    remote_open::install(&app, keep);
+    if let Some(open) = open {
+        remote_open::send(&app, &open);
+    }
     let status = app.run_with_args::<&str>(&[]);
     edit_remote::clean_up();
     if status == gtk::glib::ExitCode::SUCCESS { ExitCode::SUCCESS } else { ExitCode::FAILURE }

@@ -26,6 +26,8 @@ pub struct Sidebar {
     open: RefCell<HashSet<String>>,
     /// Whether the rows are the tree (not search results).
     showing_tree: Cell<bool>,
+    /// The + menu's New from Template submenu, filled by `templates::refresh`.
+    pub templates: gio::Menu,
 }
 
 impl Sidebar {
@@ -34,18 +36,10 @@ impl Sidebar {
         let search = gtk::SearchEntry::builder().placeholder_text("Search connections").hexpand(true).build();
         let list =
             gtk::ListView::builder().single_click_activate(false).css_classes(["navigation-sidebar"]).build();
-        let stack = gtk::Stack::new();
-        stack.add_named(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build(), Some("list"));
-        stack.add_named(
-            &hint("No Saved Connections", "Add one with the + button, or import your SSH config."),
-            Some("empty"),
-        );
-        stack.add_named(
-            &hint("No Matches", "Try other words: names, hosts, users, folders and tags all count."),
-            Some("none"),
-        );
+        let stack = pages(&list);
         let widget = adw::ToolbarView::new();
-        widget.add_top_bar(&header());
+        let templates = gio::Menu::new();
+        widget.add_top_bar(&header(&templates));
         widget.add_top_bar(&search_bar(&search));
         widget.set_content(Some(&stack));
         Sidebar {
@@ -56,6 +50,7 @@ impl Sidebar {
             model: RefCell::default(),
             first: Cell::new(true),
             open: RefCell::default(),
+            templates,
             showing_tree: Cell::new(true),
         }
     }
@@ -179,11 +174,28 @@ fn activate(ui: &Rc<Ui>, position: u32) {
     }
 }
 
-fn header() -> adw::HeaderBar {
+/// The list, and what shows instead when there is nothing in it.
+fn pages(list: &gtk::ListView) -> gtk::Stack {
+    let stack = gtk::Stack::new();
+    stack.add_named(&gtk::ScrolledWindow::builder().child(list).vexpand(true).build(), Some("list"));
+    stack.add_named(
+        &hint("No Saved Connections", "Add one with the + button, or import your SSH config."),
+        Some("empty"),
+    );
+    stack.add_named(
+        &hint("No Matches", "Try other words: names, hosts, users, folders and tags all count."),
+        Some("none"),
+    );
+    stack
+}
+
+fn header(templates: &gio::Menu) -> adw::HeaderBar {
     let menu = gio::Menu::new();
     menu.append(Some("New Connection…"), Some("win.new-connection"));
+    menu.append_submenu(Some("New from Template"), templates);
     menu.append(Some("New Folder…"), Some("win.new-folder"));
     menu.append(Some("Import SSH Config"), Some("win.import-ssh"));
+    menu.append(Some("Import Connections…"), Some("win.import"));
     let add = gtk::MenuButton::builder()
         .icon_name("list-add-symbolic")
         .menu_model(&menu)

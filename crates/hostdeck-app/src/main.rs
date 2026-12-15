@@ -12,14 +12,11 @@ fn main() -> ExitCode {
             println!("{}", cli::usage());
             ExitCode::SUCCESS
         }
-        Ok(cli::Command::Run) => run(),
+        Ok(cli::Command::Run) => hostdeck_ui::run(None),
+        Ok(cli::Command::Connect(open)) => hostdeck_ui::run(Some(open)),
         Err(e) => {
             eprintln!("{}: {e}\n\n{}", hostdeck_core::naming::COMMAND, cli::usage());
             ExitCode::from(2)
         }
     }
-}
-
-fn run() -> ExitCode {
-    hostdeck_ui::run()
 }

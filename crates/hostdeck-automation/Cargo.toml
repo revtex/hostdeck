@@ -1,0 +1,14 @@
+[package]
+name = "hostdeck-automation"
+description = "Hostdeck: expect rules, keyword highlighting, session log text and output scanning, as pure state machines."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hostdeck-core.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true

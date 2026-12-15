@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/revtex/hostdeck"
 
 [workspace.dependencies]
+hostdeck-automation = { path = "crates/hostdeck-automation" }
 hostdeck-core = { path = "crates/hostdeck-core" }
 hostdeck-ftp = { path = "crates/hostdeck-ftp" }
 hostdeck-import = { path = "crates/hostdeck-import" }
@@ -38,6 +39,11 @@ russh = { version = "0.66.1", default-features = false, features = [
     "key-encryption",
     "key-rsa",
 ] }
+# The vault file: age in passphrase (scrypt) mode.
+age = { version = "0.13", default-features = false }
+# Regular expressions for expect rules and keyword highlighting: linear time, so safe on any
+# output.
+regex = "1.13"
 serde = { version = "1", features = ["derive"] }
 # FTP and FTPS for the file browser, on tokio with rustls using ring (like russh); `deprecated`
 # only unlocks implicit FTPS (port 990), which old servers still use.
@@ -53,12 +59,16 @@ ironrdp-tokio = "0.13"
 ironrdp-tls = { version = "0.3", features = ["rustls-ring"] }
 # SHA-256 for RDP certificate fingerprints; already built for russh, oo7 and IronRDP.
 sha2 = "0.11.3"
+# Waiting on a local program's pseudo-terminal with a timeout, without unsafe code.
+rustix = { version = "1.1.6", features = ["event"] }
 # Serial ports; libudev is left off, so ports are listed from /dev instead.
 serialport = { version = "4.10.1", default-features = false }
 # SFTP over a russh channel; the optional async-trait feature is left off.
 russh-sftp = { version = "4.0.0", default-features = false }
 tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 toml = "1"
+# Reads Ásbrú's YAML for the importer; the default feature only decodes other text encodings.
+yaml-rust2 = { version = "0.13.2", default-features = false }
 vte = { package = "vte4", version = "0.10" }
 
 [workspace.lints.rust]

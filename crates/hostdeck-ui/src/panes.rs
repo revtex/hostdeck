@@ -20,8 +20,11 @@ pub fn split(old: &gtk::Widget, new: &gtk::Widget, orientation: gtk::Orientation
         .wide_handle(true)
         .shrink_start_child(false)
         .shrink_end_child(false)
-        .position(size / 2)
         .build();
+    // A pane not shown yet has no size; GTK then shares the space by the panes' own sizes.
+    if size > 0 {
+        paned.set_position(size / 2);
+    }
     replace(&parent, old, paned.upcast_ref());
     paned.set_start_child(Some(old));
     paned.set_end_child(Some(new));
@@ -72,4 +75,18 @@ pub fn first_terminal(widget: &gtk::Widget) -> Option<vte::Terminal> {
         child = current.next_sibling();
     }
     None
+}
+
+/// Every terminal in a pane, depth first.
+pub fn terminals(widget: &gtk::Widget) -> Vec<vte::Terminal> {
+    if let Some(terminal) = widget.downcast_ref::<vte::Terminal>() {
+        return vec![terminal.clone()];
+    }
+    let mut found = Vec::new();
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        found.extend(terminals(&current));
+        child = current.next_sibling();
+    }
+    found
 }

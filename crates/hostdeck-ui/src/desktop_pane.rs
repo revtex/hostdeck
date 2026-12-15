@@ -13,6 +13,7 @@ use hostdeck_session::desktop::{Framebuffer, Input};
 use hostdeck_session::{Command, Event};
 use tokio::sync::mpsc;
 
+use crate::connect_prep;
 use crate::items::protocol_icon;
 use crate::state::Spec;
 use crate::ui::Ui;
@@ -42,6 +43,10 @@ pub struct Desktop {
     pub from_server: RefCell<String>,
     pub clipboard_watch: RefCell<Option<glib::SignalHandlerId>>,
     connected: Cell<bool>,
+    /// The settings the session started with, variables filled in, for the command after.
+    started: RefCell<Option<Spec>>,
+    /// The tab closed.
+    gone: Cell<bool>,
 }
 
 /// Opens `spec` in a new desktop tab and connects.
@@ -144,19 +149,44 @@ impl Desktop {
             from_server: RefCell::default(),
             clipboard_watch: RefCell::default(),
             connected: Cell::new(false),
+            started: RefCell::default(),
+            gone: Cell::new(false),
         }
     }
 
-    /// Starts (or restarts) the session.
+    /// Starts (or restarts) the session, once its questions are answered and its command for
+    /// before has run.
     fn connect(self: &Rc<Self>) {
-        let Some(ui) = self.ui.upgrade() else { return };
-        let session = match desktop_start::start(&ui, (&self.spec, self.space(&ui))) {
-            Ok(session) => session,
-            Err(why) => return self.ended(&why),
-        };
-        *self.commands.borrow_mut() = Some(session.commands);
         self.show(&format!("Connecting to {}\u{2026}", self.spec.title), false);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let Some(desktop) = weak.upgrade() else { return };
+            if let Err(why) = desktop.start().await {
+                desktop.ended(&why);
+            }
+        });
+    }
+
+    async fn start(self: &Rc<Self>) -> Result<(), String> {
+        let ui = self.ui.upgrade().ok_or("the window closed")?;
+        let parent = self.picture.upgrade().ok_or("the tab closed")?;
+        let ready = connect_prep::prepare(&ui, parent.upcast_ref(), &self.spec).await?;
+        connect_prep::run_before(&ui, &ready.spec, |line| self.show(line, false)).await?;
+        if self.gone.get() {
+            return Ok(());
+        }
+        let session = desktop_start::start(&ui, (&ready.spec, self.space(&ui)))?;
+        *self.commands.borrow_mut() = Some(session.commands);
+        *self.started.borrow_mut() = Some(ready.spec);
         glib::spawn_future_local(crate::desktop_draw::follow(Rc::downgrade(self), session.events));
+        Ok(())
+    }
+
+    /// Runs the connection's command for after, if its session started.
+    fn finished(&self) {
+        if let Some(spec) = self.started.borrow_mut().take() {
+            connect_prep::run_after(&spec);
+        }
     }
 
     /// The room the tab has for the desktop: the picture's, or before it is laid out, the
@@ -208,14 +238,17 @@ impl Desktop {
 
     fn ended(&self, reason: &str) {
         self.commands.borrow_mut().take();
+        self.finished();
         self.show(&first_upper(reason), true);
     }
 
     /// Ends the session: the tab closed.
     fn close(&self) {
+        self.gone.set(true);
         if let Some(commands) = self.commands.borrow_mut().take() {
             let _ = commands.send(Command::Close);
         }
+        self.finished();
         desktop_input::forget_clipboard(self);
     }
 }

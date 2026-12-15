@@ -10,7 +10,6 @@ use hostdeck_core::model::Protocol;
 use crate::items::protocol_icon;
 use crate::panes;
 use crate::state::Spec;
-use crate::terminal;
 use crate::ui::Ui;
 
 /// The tab bar and the area under it: the tabs, or a hint when none is open.
@@ -82,10 +81,7 @@ pub struct PaneHost {
 
 /// Runs `spec` in a new pane's terminal.
 fn start(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
-    match spec.protocol {
-        Protocol::Local => terminal::spawn_local(terminal, spec),
-        _ => crate::session_pane::open(ui, terminal, spec),
-    }
+    crate::session_pane::open(ui, terminal, spec);
 }
 
 impl PaneHost {

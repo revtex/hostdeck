@@ -10,7 +10,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Local shell terminal | both | done | 2 | VTE runs the user's shell, or a saved command in a saved folder |
+| Local shell terminal | both | done | 2 | The user's shell, or a saved command in a saved folder, on a pty Hostdeck reads |
 | SSH terminal | both | done | 3 | Built-in (`russh`), no `ssh` binary needed; resizes, splits, the saved command instead of a shell |
 | SFTP file browser | both | done | 4 | A Files page in the sidebar, over the focused terminal's connection: browse, new folder, rename, delete (folders with their contents) |
 | SCP transfers | MobaXterm | won't do | | SFTP covers it; OpenSSH has deprecated the SCP protocol |
@@ -23,7 +23,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | VNC in a tab | both | partial | 6 | vnc-rs in a tab: scaling, keyboard, mouse, remote pointer, clipboard, view only, through SSH jump hosts. Missing: VeNCrypt/TLS (vnc-rs has no hook for it; use jump hosts) and clipboard text beyond ASCII (vnc-rs sends UTF-8 where RFB wants Latin-1) |
 | RDP in a tab | both | partial | 7 | IronRDP in a tab: NLA or TLS login, `DOMAIN\user`, certificate check with its own known-hosts file, desktop sized to the tab, scaling, keyboard as scancodes, mouse, remote pointer, text clipboard, view only, through SSH jump hosts. Missing: resizing with the tab, sound, drives, printers, smart cards, Kerberos, RD Gateway |
 | Open RDP in FreeRDP instead | Ásbrú | done | 7 | Per connection or folder; FreeRDP 3 (`xfreerdp3` or `sdl-freerdp3`) is an optional helper, reached through a local relay that takes the tab's route, told to accept only the certificate Hostdeck checked |
-| Generic "run this command" connection | Ásbrú | missing | 8 | |
+| Generic "run this command" connection | Ásbrú | done | 8 | A Local Shell connection with a command: it runs through the shell on Hostdeck's own pty, so expect rules, highlighting and logs work on it |
 | Rlogin | MobaXterm | won't do | | Obsolete and unencrypted |
 | XDMCP | MobaXterm | missing | later | |
 | SPICE | Remmina | missing | later | Likely through the rdw widgets once they stabilise |
@@ -48,7 +48,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | SFTP browser follows the terminal's folder | MobaXterm | done | 4 | Where the remote shell reports it (OSC 7); a toggle on the Files page |
 | Edit a remote file locally, upload on save | MobaXterm | done | 4 | Opens in the desktop's app for the file type; each save is uploaded; copies are kept in a private cache folder and removed |
 | Drag-and-drop transfers with a queue | MobaXterm | partial | 4 | Queue with progress and cancel; uploads by drop or file picker, downloads by file picker. Dropping files in is built but not tested on screen; dragging files out to the desktop and folder transfers are missing |
-| Key generator | MobaXterm | missing | 8 | |
+| Key generator | MobaXterm | done | 8 | Main menu: Ed25519, ECDSA P-256 or RSA 4096, optional passphrase, saved in OpenSSH's format without replacing a file; shows the public key to copy |
 | Zmodem | Tabby | missing | later | |
 
 ## Terminal
@@ -59,8 +59,8 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Split panes | both | done | 2 | Right and down, nested; a split starts the same connection again |
 | Detach a tab into its own window | MobaXterm | partial | 2 | Built (drag a tab out of the window); not yet tested on screen |
 | Colour themes, fonts, scrollback search, clickable links | both | partial | 2 | Colours follow the app style, font and scrollback are set in Preferences; scrollback search and clickable links are still missing |
-| Keyword highlighting rules | MobaXterm | missing | 8 | |
-| Session log to file | both | missing | 8 | Opt-in; known secrets masked |
+| Keyword highlighting rules | MobaXterm | done | 8 | Regular expressions in Preferences, each with a colour, bold and any-case; every terminal session |
+| Session log to file | both | done | 8 | Opt-in per connection or folder; plain text (escapes dropped), answers to hidden questions masked, 0600 files in a folder set in Preferences |
 | Quake-style drop-down window | Tabby | missing | later | |
 
 ## Organising connections
@@ -71,31 +71,31 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Settings inherited from the folder | Royal TS | done | 2 | Host, port, user, key, jump host, command and working folder |
 | Instant search, favourites, recently used | new | partial | 2 | Search is done (name, address, protocol, folder, tags); favourites are stored but not shown; recently used is missing |
 | Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol |
-| Templates for new connections | Ásbrú | missing | 8 | |
-| Command palette | new | missing | 8 | |
+| Templates for new connections | Ásbrú | done | 8 | Save as Template from the right-click menu; New from Template in the + menu; Manage Templates edits them. Kept in `templates.toml` |
+| Command palette | new | done | 8 | Ctrl+Shift+P: menu commands with their shortcuts, connections, macros, clusters and templates; every typed word must match |
 | Import `~/.ssh/config` | new | partial | 2 | Plain `Host` entries into an "SSH config" folder; `Include` and `Match` are skipped and reported |
-| Import from Ásbrú, MobaXterm, Remmina, PuTTY | new | missing | 8 | |
+| Import from Ásbrú, MobaXterm, Remmina, PuTTY | new | done | 8 | Import Connections… in the + menu: `asbru.yml` or an Ásbrú export, `.mxtsessions` or `MobaXterm.ini`, `.remmina` files, PuTTY session files or a `.reg` export; each tool into its own new folder. Passwords and unsupported session types are listed as left out |
 | Export and import per folder | MobaXterm | partial | 2 | Each folder is a directory of readable TOML files that can be copied; no export command yet |
-| Shared connection folders | MobaXterm | missing | 8 | A git repo or synced folder of TOML files; no cloud service |
-| Wake-on-LAN before connecting | Ásbrú | missing | 8 | |
+| Shared connection folders | MobaXterm | done | 8 | A git repo or synced folder of TOML files, no cloud service. Added in Preferences; shown at the top of the tree; deleting stops sharing; Reload Connections rereads the files |
+| Wake-on-LAN before connecting | Ásbrú | done | 8 | MAC and broadcast address per connection or folder; skipped when the computer already answers; a direct connection waits up to a minute |
 
 ## Secrets
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
 | Passwords in the system keyring (Secret Service) | Ásbrú | done | 3 | GNOME Keyring, KWallet, KeePassXC; saved only when the user asks, forgotten from the right-click menu |
-| Encrypted vault file with a master password | MobaXterm | missing | 8 | `age` with a passphrase |
+| Encrypted vault file with a master password | MobaXterm | done | 8 | `age` with a passphrase. Chosen in Preferences instead of the keyring; saved passwords move across; change the master password or lock the vault |
 | Credential profiles shared by many connections | Royal TS | done | 3 | User, key file and keyring password; picked per connection or folder |
-| Variables (global and per connection) | Ásbrú | missing | 8 | |
+| Variables (global and per connection) | Ásbrú | done | 8 | `<V:name>` (global, folder, connection), `<ENV:NAME>`, `<ASK:question>`, `<HIDDEN:question>`, in every text setting |
 
 ## Automation
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Send input to many terminals (MultiExec, clusters) | both | missing | 8 | Saved clusters and ad-hoc |
-| Expect-style rules: match output, send a reply | Ásbrú | missing | 8 | Auto-login, sudo, network-gear enable mode |
-| Macros: record, replay, run from the command line | MobaXterm | missing | 8 | |
-| Local commands before and after connecting | Ásbrú | missing | 8 | |
+| Send input to many terminals (MultiExec, clusters) | both | done | 8 | Type into all panes of a tab or every terminal (menu); saved clusters open as one shared tab in a grid |
+| Expect-style rules: match output, send a reply | Ásbrú | done | 8 | Per connection or folder: a regular expression, the reply (variables and hidden answers allowed), Enter or not, once or every time |
+| Macros: record, replay, run from the command line | MobaXterm | done | 8 | Record from the menu, edit in caret notation, play from the menu or once connected; `hostdeck connect NAME --macro MACRO` |
+| Local commands before and after connecting | Ásbrú | done | 8 | Through `/bin/sh` with `HOSTDECK_*` details; a failing command before stops the connection |
 
 ## Look and feel
 

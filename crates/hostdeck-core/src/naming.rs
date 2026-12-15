@@ -53,9 +53,31 @@ pub fn known_hosts() -> PathBuf {
     }
 }
 
+/// The vault: saved passwords encrypted with the master password, in the settings folder.
+pub fn vault_file() -> PathBuf {
+    config_dir().join("vault.age")
+}
+
+/// Where new SSH keys go unless the user picks another folder: `~/.ssh`, or one in the test
+/// folder during a test run.
+pub fn ssh_dir() -> PathBuf {
+    match test_dir() {
+        Some(dir) => dir.join("ssh"),
+        None => home().join(".ssh"),
+    }
+}
+
 /// The RDP server certificates the user trusts (`rdp_hosts`), in Hostdeck's settings folder.
 pub fn known_rdp_hosts() -> PathBuf {
     config_dir().join("known_rdp_hosts")
+}
+
+/// Where session logs go unless the user picks a folder.
+pub fn default_log_dir() -> PathBuf {
+    match test_dir() {
+        Some(dir) => dir.join("logs"),
+        None => xdg("XDG_DATA_HOME", ".local/share").join(COMMAND).join("logs"),
+    }
 }
 
 /// The private folder FreeRDP writes its log to while Hostdeck runs it.

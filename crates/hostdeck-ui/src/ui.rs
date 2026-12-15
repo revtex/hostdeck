@@ -5,10 +5,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use adw::prelude::*;
 use gtk::glib;
-use gtk::prelude::*;
 use vte::prelude::*;
 
+use crate::automation_menu::Menus;
 use crate::background::Background;
 use crate::files_view::{self, FilesView};
 use crate::session_pane::SessionPanes;
@@ -16,6 +17,7 @@ use crate::sidebar::Sidebar;
 use crate::state::{Spec, State};
 use crate::terminal;
 use crate::tunnels::Tunnels;
+use crate::typing::Typing;
 
 pub struct Ui {
     pub app: adw::Application,
@@ -34,6 +36,10 @@ pub struct Ui {
     pub sessions: SessionPanes,
     /// The tunnels running.
     pub tunnels: Tunnels,
+    /// Where typed keys go, and the macro being recorded.
+    pub typing: Typing,
+    /// The menus that list macros and clusters.
+    pub menus: Menus,
     /// Every terminal opened, so settings and colour changes reach them all.
     terminals: RefCell<Vec<glib::WeakRef<vte::Terminal>>>,
     /// What each terminal runs, by its widget name, so a split can run it again.
@@ -52,6 +58,7 @@ pub struct Parts {
     pub sidebar: Sidebar,
     pub files: FilesView,
     pub quick: gtk::Entry,
+    pub menus: Menus,
 }
 
 impl Ui {
@@ -69,6 +76,8 @@ impl Ui {
             background: Rc::new(parts.background),
             sessions: SessionPanes::default(),
             tunnels: Tunnels::default(),
+            typing: Typing::default(),
+            menus: parts.menus,
             terminals: RefCell::default(),
             specs: RefCell::default(),
             next_pane: Cell::new(1),
@@ -76,10 +85,14 @@ impl Ui {
     }
 
     /// A short message at the bottom of the window.
+    /// Shows `message` briefly: on the Preferences dialog while it is open, else on the window.
     pub fn toast(&self, message: &str) {
         let toast = adw::Toast::new(message);
         toast.set_timeout(5);
-        self.toasts.add_toast(toast);
+        match self.window.visible_dialog().and_downcast::<adw::PreferencesDialog>() {
+            Some(prefs) => prefs.add_toast(toast),
+            None => self.toasts.add_toast(toast),
+        }
     }
 
     /// Saves the tree and redraws the sidebar; a failure is shown.
@@ -104,10 +117,6 @@ impl Ui {
     }
 
     fn connect_pane(self: &Rc<Self>, terminal: &vte::Terminal) {
-        let ui = Rc::downgrade(self);
-        terminal.connect_child_exited(move |t, status| {
-            ui.upgrade().inspect(|ui| ui.child_exited(t, status));
-        });
         let ui = Rc::downgrade(self);
         terminal.connect_selection_changed(move |t| {
             ui.upgrade().inspect(|ui| ui.selection_changed(t));
@@ -135,21 +144,6 @@ impl Ui {
         self.specs.borrow_mut().remove(name);
         self.sessions.close(name);
         self.files.pane_gone(name);
-    }
-
-    /// A pane's program ended. A helper program that failed leaves its message and waits for
-    /// Enter; anything else closes the pane.
-    fn child_exited(&self, terminal: &vte::Terminal, status: i32) {
-        let name = terminal.widget_name();
-        if status != 0 && self.sessions.runs_program(&name) {
-            let label = self.spec_of(terminal).map_or("The program", |s| s.protocol.label());
-            return crate::session_pane::program_failed(
-                self,
-                terminal,
-                &crate::launch::ended_text(label, status),
-            );
-        }
-        self.close_pane(terminal);
     }
 
     fn selection_changed(&self, terminal: &vte::Terminal) {

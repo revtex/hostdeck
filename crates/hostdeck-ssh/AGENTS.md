@@ -21,6 +21,7 @@ The built-in SSH client: proxies, jump hosts, host keys, logins, keepalive, the 
 - `src/stream.rs`: `open_stream`, a byte stream to a host for another protocol (VNC): TCP, through the proxy if any, or a `direct-tcpip` channel from the last of a chain of SSH hosts, which stay open with it.
 - `src/auth.rs`: logging in to one hop: key file or agent keys, then keyboard-interactive, then password; a typed password is saved only after it works.
 - `src/keys.rs`: default key files, certificates beside keys, unlocking keys with a passphrase.
+- `src/keygen.rs`: `generate` (`generate_key`): a new key from a `NewKey` (type, comment, passphrase, file) in OpenSSH's format, written without replacing a file; random numbers from `/dev/urandom`.
 - `src/shell.rs`: the PTY, X11 and agent forwarding requests, and the shell (or saved command), relaying bytes and resizes until the session ends.
 - `src/error.rs`: `Failure`, one error type worded for the person at the terminal.
 

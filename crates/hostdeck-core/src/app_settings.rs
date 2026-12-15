@@ -1,6 +1,11 @@
-//! The app's own preferences (not connections): look, terminal font and scrollback.
+//! The app's own preferences (not connections): look, terminal font and scrollback, where
+//! passwords are kept, global variables, keyword highlights and where session logs go.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+use crate::automation::HighlightRule;
 
 /// Light, dark, or whatever the desktop uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +29,36 @@ impl Style {
     }
 }
 
+/// Where saved passwords and passphrases are kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PasswordStore {
+    /// The desktop's keyring (Secret Service).
+    #[default]
+    Keyring,
+    /// Hostdeck's own file, encrypted with a master password.
+    Vault,
+}
+
+impl PasswordStore {
+    pub const ALL: [PasswordStore; 2] = [PasswordStore::Keyring, PasswordStore::Vault];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PasswordStore::Keyring => "Desktop keyring",
+            PasswordStore::Vault => "Hostdeck vault",
+        }
+    }
+
+    /// What it is called in sentences: "Save in the keyring".
+    pub fn name(self) -> &'static str {
+        match self {
+            PasswordStore::Keyring => "keyring",
+            PasswordStore::Vault => "vault",
+        }
+    }
+}
+
 /// Lines kept above the screen: at least this many…
 pub const MIN_SCROLLBACK: u32 = 100;
 /// …and at most this many.
@@ -38,9 +73,24 @@ pub struct AppSettings {
     pub scrollback: u32,
     /// Copy text to the clipboard as soon as it is selected.
     pub copy_on_select: bool,
+    #[serde(skip_serializing_if = "is_keyring")]
+    pub passwords: PasswordStore,
     /// The proxy SSH connections use unless they set their own (see `Settings::proxy`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy: Option<String>,
+    /// The folder session logs are written to; Hostdeck's data folder when unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log_folder: Option<String>,
+    /// Values for `<V:name>` that every connection sees, below its own.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub variables: BTreeMap<String, String>,
+    /// Words shown in colour in every terminal's output.
+    #[serde(rename = "highlight", skip_serializing_if = "Vec::is_empty")]
+    pub highlights: Vec<HighlightRule>,
+    /// Directories of connection files shared with others (a git repository or a synced
+    /// folder); each shows as a folder at the top of the tree.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_folders: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -50,9 +100,18 @@ impl Default for AppSettings {
             font: "Monospace 11".into(),
             scrollback: 10_000,
             copy_on_select: false,
+            passwords: PasswordStore::Keyring,
             proxy: None,
+            log_folder: None,
+            variables: BTreeMap::new(),
+            highlights: Vec::new(),
+            shared_folders: Vec::new(),
         }
     }
+}
+
+fn is_keyring(store: &PasswordStore) -> bool {
+    *store == PasswordStore::Keyring
 }
 
 impl AppSettings {
@@ -83,5 +142,6 @@ mod tests {
     #[test]
     fn styles_have_labels() {
         assert!(Style::ALL.iter().all(|s| !s.label().is_empty()));
+        assert!(PasswordStore::ALL.iter().all(|s| !s.label().is_empty() && !s.name().is_empty()));
     }
 }

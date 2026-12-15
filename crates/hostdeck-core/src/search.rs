@@ -22,6 +22,13 @@ pub fn search<'a>(tree: &'a Tree, query: &str) -> Vec<(FolderPath, &'a Connectio
     found
 }
 
+/// Whether every word of `query` appears in `text`, ignoring case; an empty query matches all.
+/// The command palette filters with this.
+pub fn words_match(query: &str, text: &str) -> bool {
+    let text = text.to_lowercase();
+    query.split_whitespace().all(|word| text.contains(&word.to_lowercase()))
+}
+
 /// Everything a query can match, lower-cased, in one string.
 fn haystack(tree: &Tree, path: &[String], connection: &Connection) -> String {
     let settings = tree.resolve(path, &connection.settings);
@@ -38,6 +45,13 @@ fn haystack(tree: &Tree, path: &[String], connection: &Connection) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_word_must_appear() {
+        assert!(words_match("", "anything"));
+        assert!(words_match("SPL ri", "Split Right"));
+        assert!(!words_match("split up", "Split Right"));
+    }
     use crate::model::{Protocol, Settings};
 
     fn tree() -> Tree {

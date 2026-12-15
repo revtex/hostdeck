@@ -1,6 +1,7 @@
-//! Opening an FTP connection: it has no terminal, so it opens in the sidebar's Files page. The
-//! login runs off the window's thread; its password question comes up as a dialog, and a
-//! password the user asked to keep is saved once it has worked.
+//! Opening an FTP connection: it has no terminal, so it opens in the sidebar's Files page. Its
+//! questions are asked and its command for before runs first; the command for after runs once
+//! the Files page lets it go. The login runs off the window's thread; its password question
+//! comes up as a dialog, and a password the user asked to keep is saved once it has worked.
 
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use hostdeck_core::ssh_plan::Target;
 use hostdeck_session::{Event, Events};
 use tokio::sync::mpsc;
 
+use crate::connect_prep::{self, After};
 use crate::files_view::{self, Browsing, off_thread};
 use crate::keyring::{self, Saved};
 use crate::prompts::Asker;
@@ -21,6 +23,22 @@ use crate::ui::Ui;
 
 /// Connects to the FTP server of `spec` and shows its files.
 pub fn open(ui: &Rc<Ui>, spec: &Spec) {
+    let (weak, spec) = (Rc::downgrade(ui), spec.clone());
+    glib::spawn_future_local(async move {
+        let Some(ui) = weak.upgrade() else { return };
+        let parent = ui.window.clone().upcast();
+        let ready = match connect_prep::prepare(&ui, &parent, &spec).await {
+            Ok(ready) => ready,
+            Err(why) => return ui.toast(&format!("Can\u{2019}t open {}: {why}", spec.title)),
+        };
+        match connect_prep::run_before(&ui, &ready.spec, |_| {}).await {
+            Ok(()) => open_ready(&ui, &ready.spec),
+            Err(why) => ui.toast(&format!("Can\u{2019}t open {}: {why}", spec.title)),
+        }
+    });
+}
+
+fn open_ready(ui: &Rc<Ui>, spec: &Spec) {
     let plan = {
         let state = ui.state.borrow();
         let target = Target { id: spec.id.as_deref(), name: &spec.title, settings: &spec.settings };
@@ -35,10 +53,11 @@ pub fn open(ui: &Rc<Ui>, spec: &Spec) {
     ui.split_view.set_show_sidebar(true);
     let (session, remote) = hostdeck_session::pair();
     glib::spawn_future_local(answer(Rc::downgrade(ui), session.events));
-    glib::spawn_future_local(connect(Rc::downgrade(ui), (plan, remote.events, source)));
+    let after = After(spec.clone());
+    glib::spawn_future_local(connect(Rc::downgrade(ui), (plan, remote.events), (source, after)));
 }
 
-async fn connect(ui: Weak<Ui>, (plan, events, source): (FtpPlan, Events, String)) {
+async fn connect(ui: Weak<Ui>, (plan, events): (FtpPlan, Events), (source, after): (String, After)) {
     let title = plan.label.clone();
     let job = async move {
         let files = hostdeck_ftp::open(&plan, &events).await?;
@@ -50,6 +69,7 @@ async fn connect(ui: Weak<Ui>, (plan, events, source): (FtpPlan, Events, String)
         Ok((files, dir)) => {
             let files = Arc::new(RemoteFiles::Ftp(files));
             files_view::browse(&ui, (title, Browsing { pane: source, files, dir }));
+            ui.files.after.replace(Some(after));
         }
         Err(why) if ui.files.wants(&source) => {
             ui.files.pane_gone(&source);

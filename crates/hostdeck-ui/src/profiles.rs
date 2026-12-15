@@ -88,7 +88,7 @@ impl List {
         let alert = adw::AlertDialog::new(
             Some(&format!("Delete \u{201c}{name}\u{201d}?")),
             Some(
-                "Connections using it will no longer get its user name, key or password. Its saved password is removed from the keyring.",
+                "Connections using it will no longer get its user name, key or password. Its saved password is removed too.",
             ),
         );
         alert.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
@@ -194,7 +194,7 @@ impl ProfileForm {
             "",
             &[self.name.upcast_ref(), self.user.upcast_ref(), self.key.upcast_ref()],
         ));
-        let note = "Saved in the keyring, never in Hostdeck's files.";
+        let note = "Saved in the keyring or the vault (see Passwords), never in Hostdeck's connection files.";
         let password = form::group("Password", note, &[self.password.upcast_ref()]);
         id.inspect(|id| password.add(&forget_row(ui, id)));
         page.add(&password);

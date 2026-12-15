@@ -46,3 +46,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RDP server certificates: one a trusted authority vouches for is accepted; any other is shown with its fingerprint to trust once or always (kept in `known_rdp_hosts`), and a changed one is refused. No password is sent before this check.
 - RDP through SSH jump hosts, or directly or through a proxy, with the same toolbar and View Only as VNC.
 - Open in FreeRDP's Own Window (per connection or folder): FreeRDP 3, if installed, shows the RDP connection instead, through the same route and certificate check; the password goes to it privately, never on its command line, and is saved only once FreeRDP has logged in with it.
+- Variables in any connection setting: `<V:name>` from the connection, its folders or Preferences; `<ENV:NAME>` from this computer; `<ASK:question>` and `<HIDDEN:question>`, asked when connecting.
+- Commands run on this computer before connecting (a failure stops the connection) and after disconnecting, per connection or folder.
+- Expect rules per connection or folder: when the output matches, a reply is typed, once or every time.
+- Keyword highlighting: words matching rules in Preferences are shown in a colour in every terminal.
+- Session logs to plain text files, per connection or folder, with answers to hidden questions masked; the folder is set in Preferences.
+- Macros: record what you type from the main menu, edit them in Manage Macros, play one from the menu or once a connection is up.
+- `hostdeck connect NAME [--macro MACRO]` opens a saved connection, in the running window if Hostdeck is open.
+- Typing into all panes of a tab, or into every terminal, from the main menu; a keyboard on the tab shows it.
+- Clusters: saved sets of connections that open together in one tab, in a grid, with typing going to all of them.
+- The vault: keep saved passwords in a file encrypted with a master password (age) instead of the desktop's keyring (Preferences → Connections → Passwords). Switching moves the saved passwords across; the master password can be changed, and the vault locked.
+- Generate SSH Key (main menu): Ed25519, ECDSA or RSA, with an optional passphrase, saved in OpenSSH's format; the public key is shown to copy.
+- Templates: save a connection as a template from its right-click menu, start new connections from one (+ menu → New from Template), and edit or delete them in Manage Templates.
+- Command palette (Ctrl+Shift+P, or the main menu): type a few letters of any menu command, saved connection, macro, cluster or template, then Enter.
+- Wake-on-LAN: a connection or folder can name the computer's MAC address (and a broadcast address); connecting sends the magic packet unless the computer already answers, then waits up to a minute for it.
+- Import Connections… (+ menu): Ásbrú Connection Manager (`asbru.yml` or an export), MobaXterm (`.mxtsessions` or `MobaXterm.ini`), Remmina (`.remmina` files) and PuTTY (session files or a registry export), with their folders, each tool into a new folder. Saved passwords are never imported; one summary lists what was left out.
+- Shared folders: directories of connection files that others share through git or a synced folder show as folders at the top of the sidebar (Preferences → Connections → Shared Folders). Deleting one stops sharing it and leaves its files; Reload Connections (main menu) picks up changes made on disk.
+
+### Changed
+
+- Saving connections now removes only files Hostdeck can read as a connection or folder; a damaged or unrelated `.toml` file is left alone.

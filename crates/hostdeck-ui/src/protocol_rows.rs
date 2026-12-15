@@ -89,12 +89,25 @@ impl ProtocolRows {
 }
 
 /// The settings form's groups, in order, by the names `uses` knows them by.
-pub const SECTIONS: [&str; 9] =
-    ["address", "login", "connection", "program", "forwarding", "serial", "kubernetes", "ftp", "desktop"];
+pub const SECTIONS: [&str; 13] = [
+    "address",
+    "login",
+    "connection",
+    "program",
+    "forwarding",
+    "serial",
+    "kubernetes",
+    "ftp",
+    "desktop",
+    "automation",
+    "wake",
+    "variables",
+    "expect",
+];
 
-/// The protocols that use each section, or the "port", "user" or "freerdp" row; other
-/// sections are for every protocol.
-const USED_BY: [(&str, &[Protocol]); 12] = {
+/// The protocols that use each section, or the "port", "user", "freerdp" or "terminal" rows;
+/// other sections are for every protocol.
+const USED_BY: [(&str, &[Protocol]); 15] = {
     use Protocol::*;
     [
         ("address", &[Ssh, Mosh, Telnet, Serial, Ftp, Docker, Kubernetes, Rdp, Vnc]),
@@ -109,6 +122,9 @@ const USED_BY: [(&str, &[Protocol]); 12] = {
         ("ftp", &[Ftp]),
         ("desktop", &[Rdp, Vnc]),
         ("freerdp", &[Rdp]),
+        ("wake", &[Ssh, Mosh, Telnet, Ftp, Rdp, Vnc]),
+        ("expect", &[Local, Ssh, Mosh, Telnet, Serial, Docker, Kubernetes]),
+        ("terminal", &[Local, Ssh, Mosh, Telnet, Serial, Docker, Kubernetes]),
     ]
 };
 
@@ -211,6 +227,11 @@ mod tests {
             SECTIONS
                 .iter()
                 .all(|s| uses(Protocol::Ssh, s) || ["serial", "kubernetes", "ftp", "desktop"].contains(s))
+        );
+        assert!(
+            uses(Protocol::Rdp, "variables")
+                && !uses(Protocol::Rdp, "expect")
+                && uses(Protocol::Telnet, "terminal")
         );
     }
 

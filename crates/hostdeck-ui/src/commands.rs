@@ -73,6 +73,11 @@ pub fn duplicate(ui: &Rc<Ui>, id: &str) {
 
 /// Asks, then deletes a connection or a folder with everything in it.
 pub fn delete(ui: &Rc<Ui>, item: Item) {
+    if let Item::Folder(path) = &item
+        && crate::shared::ask_stop(ui, path)
+    {
+        return;
+    }
     let Some(question) = delete_question(ui, &item) else { return };
     let dialog = adw::AlertDialog::new(Some(&question.0), Some(&question.1));
     dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
@@ -122,7 +127,6 @@ fn remove(ui: &Rc<Ui>, item: &Item) {
     }
 }
 
-/// Adds the hosts in `~/.ssh/config` to the "SSH config" folder, skipping names already there.
 /// Forgets what the keyring holds for a connection: its own password and its key's passphrase.
 /// A credential profile's password stays; it is forgotten from the profile.
 pub fn forget_secrets(ui: &Rc<Ui>, item: Item) {
@@ -136,6 +140,7 @@ pub fn forget_secrets(ui: &Rc<Ui>, item: Item) {
     keyring::forget(ui, keys, format!("the saved passwords for {}", spec.title));
 }
 
+/// Adds the hosts in `~/.ssh/config` to the "SSH config" folder, skipping names already there.
 pub fn import_ssh(ui: &Rc<Ui>) {
     let path = naming::home().join(".ssh").join("config");
     let text = match std::fs::read_to_string(&path) {

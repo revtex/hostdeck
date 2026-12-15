@@ -1,72 +1,99 @@
-//! Terminals fed by a session (SSH, Mosh until its client takes over, Telnet, serial) or run by a
-//! helper program (Docker, Kubernetes). Keys and size changes go to the session; its output,
-//! questions and end come back. A dropped connection or a failed program leaves the pane open:
-//! Enter connects again, or it reconnects by itself when the connection says so.
+//! Terminal panes and their sessions: SSH, Telnet, serial, or a local program (the shell, a
+//! saved command, Docker's and Kubernetes' helpers, Mosh's client) on a pty Hostdeck reads.
+//! Opening one first asks its questions, fills in its variables and runs its command for
+//! before; then keys and size changes go to the session and its output comes back through
+//! the pane's output pipeline. A dropped connection or a failed program leaves the pane open:
+//! Enter connects again.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 use gtk::glib;
 use gtk::prelude::*;
-use hostdeck_session::{Command, Event, Handoff, Session};
+use hostdeck_session::{Command, Session};
 use tokio::sync::mpsc;
 use vte::prelude::*;
 
-use crate::keyring::{self, Saved};
-use crate::prompts::Asker;
+use crate::connect_prep;
+use crate::local_pty;
+use crate::pane_follow::{self, Following};
+use crate::pane_output::PaneOutput;
 use crate::session_start::{self, Started};
 use crate::state::Spec;
-use crate::terminal::{self, Program};
 use crate::ui::Ui;
 
-/// Seconds before an automatic reconnect.
-const RECONNECT_DELAY: u32 = 5;
-
-/// Each remote pane's session, by the terminal's widget name.
+/// Each pane's session, by the terminal's widget name.
 #[derive(Default)]
 pub struct SessionPanes(RefCell<HashMap<String, Link>>);
 
-enum Link {
-    /// The session's commands, and for SSH its connection for the file browser.
-    Live(mpsc::UnboundedSender<Command>, Option<hostdeck_ssh::Link>),
-    /// A local program runs in the pane (Mosh's client, docker, kubectl); keys go to it.
-    Program,
+pub enum Link {
+    /// Asking questions or running the command for before; keys are dropped.
+    Starting,
+    Live(Live),
+    /// Ended; Enter connects again.
+    Down,
+}
+
+pub struct Live {
+    pub commands: mpsc::UnboundedSender<Command>,
+    /// The SSH connection, for the file browser.
+    pub files: Option<hostdeck_ssh::Link>,
+    /// A local program's pty, to resize it.
+    pub pty: Option<vte::Pty>,
+}
+
+/// Where a pane's session is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Starting,
+    Live,
     Down,
 }
 
 impl SessionPanes {
-    fn set(&self, terminal: &vte::Terminal, link: Link) {
+    pub fn set(&self, terminal: &vte::Terminal, link: Link) {
         self.0.borrow_mut().insert(terminal.widget_name().to_string(), link);
     }
 
-    fn send(&self, terminal: &vte::Terminal, command: Command) {
-        if let Some(Link::Live(commands, _)) = self.0.borrow().get(terminal.widget_name().as_str()) {
-            let _ = commands.send(command);
+    /// Sends a command to the session of the pane named `name`, if it has one running.
+    pub fn send(&self, name: &str, command: Command) {
+        if let Some(Link::Live(live)) = self.0.borrow().get(name) {
+            let _ = live.commands.send(command);
+        }
+    }
+
+    fn resize(&self, terminal: &vte::Terminal, (cols, rows): (u32, u32)) {
+        if let Some(Link::Live(live)) = self.0.borrow().get(terminal.widget_name().as_str()) {
+            let _ = live.commands.send(Command::Resize { cols, rows });
+            live.pty.as_ref().map(|pty| pty.set_size(rows as i32, cols as i32));
         }
     }
 
     /// The connection behind an SSH pane, for the file browser.
     pub fn files_link(&self, name: &str) -> Option<hostdeck_ssh::Link> {
         match self.0.borrow().get(name) {
-            Some(Link::Live(_, link)) => link.clone(),
+            Some(Link::Live(live)) => live.files.clone(),
             _ => None,
         }
     }
 
-    fn is_down(&self, terminal: &vte::Terminal) -> bool {
-        matches!(self.0.borrow().get(terminal.widget_name().as_str()), Some(Link::Down))
+    pub fn phase(&self, name: &str) -> Option<Phase> {
+        self.0.borrow().get(name).map(|link| match link {
+            Link::Starting => Phase::Starting,
+            Link::Live(_) => Phase::Live,
+            Link::Down => Phase::Down,
+        })
     }
 
-    /// Whether a helper program runs in the pane.
-    pub fn runs_program(&self, name: &str) -> bool {
-        matches!(self.0.borrow().get(name), Some(Link::Program))
+    pub fn is_down(&self, terminal: &vte::Terminal) -> bool {
+        self.phase(terminal.widget_name().as_str()) == Some(Phase::Down)
     }
 
     /// Ends the pane's session, if it has one.
     pub fn close(&self, name: &str) {
-        if let Some(Link::Live(commands, _)) = self.0.borrow_mut().remove(name) {
-            let _ = commands.send(Command::Close);
+        if let Some(Link::Live(live)) = self.0.borrow_mut().remove(name) {
+            let _ = live.commands.send(Command::Close);
         }
     }
 }
@@ -87,10 +114,10 @@ pub fn open(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
 }
 
 fn typed(ui: &Rc<Ui>, terminal: &vte::Terminal, text: &str) {
-    if !ui.sessions.is_down(terminal) {
-        ui.sessions.send(terminal, Command::Input(text.as_bytes().to_vec()));
-    } else if text.contains('\r') {
-        reconnect(ui, terminal);
+    match ui.sessions.phase(terminal.widget_name().as_str()) {
+        Some(Phase::Live) => crate::typing::typed(ui, terminal, text),
+        Some(Phase::Down) if text.contains('\r') => reconnect(ui, terminal),
+        _ => {}
     }
 }
 
@@ -98,16 +125,16 @@ fn resized(ui: &Ui, terminal: &vte::Terminal, last: &Cell<(u32, u32)>) {
     let size = size_of(terminal);
     if size != last.get() {
         last.set(size);
-        ui.sessions.send(terminal, Command::Resize { cols: size.0, rows: size.1 });
+        ui.sessions.resize(terminal, size);
     }
 }
 
-fn size_of(terminal: &vte::Terminal) -> (u32, u32) {
+pub fn size_of(terminal: &vte::Terminal) -> (u32, u32) {
     let count = |n: i64| u32::try_from(n).unwrap_or(1).max(1);
     (count(terminal.column_count()), count(terminal.row_count()))
 }
 
-fn reconnect(ui: &Rc<Ui>, terminal: &vte::Terminal) {
+pub fn reconnect(ui: &Rc<Ui>, terminal: &vte::Terminal) {
     if let Some(spec) = ui.spec_of(terminal) {
         terminal.feed(b"\r\n");
         connect(ui, terminal, &spec);
@@ -115,98 +142,58 @@ fn reconnect(ui: &Rc<Ui>, terminal: &vte::Terminal) {
 }
 
 fn connect(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
-    match session_start::start(ui, spec) {
-        Ok(Started::Session { session, files, auto }) => follow(ui, terminal, (session, files, auto)),
-        Ok(Started::Program(program)) => hand_off(ui, terminal, program),
-        Err(problem) => ended(ui, terminal, &problem),
-    }
+    ui.sessions.set(terminal, Link::Starting);
+    let (weak, pane, spec) = (Rc::downgrade(ui), terminal.downgrade(), spec.clone());
+    glib::spawn_future_local(async move {
+        let (Some(ui), Some(terminal)) = (weak.upgrade(), pane.upgrade()) else { return };
+        if let Err(problem) = start(&ui, &terminal, &spec).await {
+            ended(&ui, &terminal, &problem);
+        }
+    });
 }
 
-fn follow(
+/// Prepares the connection and starts its session, unless the pane closed meanwhile.
+async fn start(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) -> Result<(), String> {
+    let ready = connect_prep::prepare(ui, terminal.upcast_ref(), spec).await?;
+    connect_prep::run_before(ui, &ready.spec, |line| terminal.feed(status_line(line).as_bytes())).await?;
+    let (output, problem) = PaneOutput::new(ui, &ready)?;
+    problem.inspect(|p| terminal.feed(status_line(p).as_bytes()));
+    let (session, live, auto) = match session_start::start(ui, &ready.spec)? {
+        Started::Session { session, files, auto } => (session, (files, None), auto),
+        Started::Program(program) => {
+            let running = local_pty::start(program, size_of(terminal)).await?;
+            (running.session, (None, Some(running.pty)), false)
+        }
+    };
+    if ui.sessions.phase(terminal.widget_name().as_str()) == Some(Phase::Starting) {
+        follow(ui, terminal, (session, live), Following { ready, output, auto });
+    }
+    Ok(())
+}
+
+/// Registers a running session for the pane and follows its events.
+pub fn follow(
     ui: &Rc<Ui>,
     terminal: &vte::Terminal,
-    (session, files, auto): (Session, Option<hostdeck_ssh::Link>, bool),
+    (session, (files, pty)): (Session, (Option<hostdeck_ssh::Link>, Option<vte::Pty>)),
+    following: Following,
 ) {
-    let (cols, rows) = size_of(terminal);
-    let _ = session.commands.send(Command::Resize { cols, rows });
-    ui.sessions.set(terminal, Link::Live(session.commands, files));
-    let follower = Follower { ui: Rc::downgrade(ui), terminal: terminal.downgrade(), auto, connected: false };
-    glib::spawn_future_local(follower.follow(session.events));
-}
-
-/// Runs a local program in the pane: Mosh's client, or a container's helper.
-fn hand_off(ui: &Ui, terminal: &vte::Terminal, handoff: Handoff) {
-    ui.sessions.set(terminal, Link::Program);
-    let program = Program { argv: handoff.argv, env: handoff.env, dir: session_start::helper_dir() };
-    terminal::spawn(terminal, &program);
-}
-
-/// The pane's helper program ended with a failure: say so and wait for Enter.
-pub fn program_failed(ui: &Ui, terminal: &vte::Terminal, how: &str) {
-    ended(ui, terminal, how);
+    let size = size_of(terminal);
+    let live = Live { commands: session.commands, files, pty };
+    ui.sessions.set(terminal, Link::Live(live));
+    ui.sessions.resize(terminal, size);
+    pane_follow::start(ui, terminal, (session.events, following));
 }
 
 /// Shows why the session ended and leaves the pane waiting for Enter.
-fn ended(ui: &Ui, terminal: &vte::Terminal, reason: &str) {
+pub fn ended(ui: &Ui, terminal: &vte::Terminal, reason: &str) {
     ui.sessions.set(terminal, Link::Down);
     ui.files.pane_gone(terminal.widget_name().as_str());
     terminal.feed(ended_message(reason).as_bytes());
 }
 
-/// Carries a session's events to its pane.
-struct Follower {
-    ui: Weak<Ui>,
-    terminal: glib::WeakRef<vte::Terminal>,
-    /// Reconnect by itself after a drop.
-    auto: bool,
-    /// The session got as far as a shell.
-    connected: bool,
-}
-
-impl Follower {
-    async fn follow(mut self, mut events: mpsc::UnboundedReceiver<Event>) {
-        while let Some(event) = events.recv().await {
-            let (Some(ui), Some(terminal)) = (self.ui.upgrade(), self.terminal.upgrade()) else { return };
-            match event {
-                Event::Status(text) => terminal.feed(status_line(&text).as_bytes()),
-                Event::Connected => {
-                    self.connected = true;
-                    crate::files_view::pane_connected(&ui, &terminal);
-                }
-                Event::Output(bytes) => terminal.feed(&bytes),
-                Event::Ask(question, reply) => {
-                    Asker { parent: terminal.upcast(), ui }.answer(question, reply).await
-                }
-                Event::SaveSecret { key, label, secret } => {
-                    keyring::save(&ui, Saved { key, label, value: secret })
-                }
-                Event::Handoff(handoff) => return hand_off(&ui, &terminal, handoff),
-                Event::Closed(reason) => return self.closed(reason),
-                Event::Desktop(_) => {}
-            }
-        }
-    }
-
-    fn closed(&self, reason: Option<String>) {
-        let (Some(ui), Some(terminal)) = (self.ui.upgrade(), self.terminal.upgrade()) else { return };
-        let Some(reason) = reason else { return ui.close_pane(&terminal) };
-        ended(&ui, &terminal, &reason);
-        if self.auto && self.connected {
-            terminal.feed(format!("Reconnecting in {RECONNECT_DELAY} seconds\u{2026}\r\n").as_bytes());
-            let (ui, terminal) = (self.ui.clone(), self.terminal.clone());
-            glib::timeout_add_seconds_local_once(RECONNECT_DELAY, move || {
-                if let (Some(ui), Some(terminal)) = (ui.upgrade(), terminal.upgrade())
-                    && ui.sessions.is_down(&terminal)
-                {
-                    reconnect(&ui, &terminal);
-                }
-            });
-        }
-    }
-}
-
 /// A dim progress line.
-fn status_line(text: &str) -> String {
+pub fn status_line(text: &str) -> String {
     format!("\x1b[2m{text}\x1b[0m\r\n")
 }
 

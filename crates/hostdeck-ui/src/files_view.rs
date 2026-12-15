@@ -31,6 +31,8 @@ pub struct FilesView {
     follow: gtk::ToggleButton,
     /// The source being browsed or connected to: a pane's name, or `ftp:` and a connection.
     wanted: RefCell<Option<String>>,
+    /// The command to run once the FTP connection shown is let go.
+    pub after: RefCell<Option<crate::connect_prep::After>>,
     current: RefCell<Option<Browsing>>,
     entries: RefCell<Vec<Entry>>,
     /// Remote files open in local apps.
@@ -83,6 +85,7 @@ impl FilesView {
             stack,
             follow,
             wanted: RefCell::default(),
+            after: RefCell::default(),
             current: RefCell::default(),
             entries: RefCell::default(),
             edits: RefCell::default(),
@@ -126,6 +129,7 @@ impl FilesView {
     /// Starts connecting to `source`, and shows the page; until it is ready the header says so.
     pub fn want(&self, source: &str, title: &str) {
         self.wanted.replace(Some(source.to_string()));
+        self.after.replace(None);
         self.title.set_subtitle(&format!("Connecting to {title}\u{2026}"));
         let stack = self.widget.ancestor(adw::ViewStack::static_type()).and_downcast::<adw::ViewStack>();
         stack.inspect(|s| s.set_visible_child(&self.widget));
@@ -140,6 +144,7 @@ impl FilesView {
     pub fn pane_gone(&self, pane: &str) {
         if self.wanted.borrow().as_deref() == Some(pane) {
             self.wanted.replace(None);
+            self.after.replace(None);
             self.current.replace(None);
             self.entries.replace(Vec::new());
             self.title.set_subtitle("");

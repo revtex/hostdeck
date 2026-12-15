@@ -13,6 +13,7 @@ mod forward;
 mod handler;
 mod host_keys;
 mod incoming;
+mod keygen;
 mod keys;
 mod link;
 mod mosh;
@@ -30,6 +31,7 @@ use hostdeck_session::{Event, Events, Remote, Session};
 pub use error::Failure;
 pub use files::Files;
 pub use forward::Forward;
+pub use keygen::{NewKey, generate as generate_key};
 pub use link::Link;
 pub use stream::{Route, open_stream};
 

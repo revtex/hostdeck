@@ -1,8 +1,11 @@
 //! The connection model: what a connection is, its settings, and the folders that hold them.
 //! Storage (TOML files) and the UI both work on these types.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
+use crate::automation::ExpectRule;
 use crate::tunnel::Tunnel;
 
 /// How a connection talks to its host.
@@ -139,36 +142,90 @@ pub struct Settings {
     /// Show the desktop in FreeRDP's own window rather than a tab (RDP).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_in_freerdp: Option<bool>,
+    /// A command run on this computer before connecting; the connection waits for it, and a
+    /// failure stops it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before_connect: Option<String>,
+    /// A command run on this computer when the session ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_disconnect: Option<String>,
+    /// The computer's MAC address: a Wake-on-LAN packet is sent to it before connecting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_mac: Option<String>,
+    /// Where the Wake-on-LAN packet goes, `address[:port]`; 255.255.255.255:9 when unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_broadcast: Option<String>,
+    /// The id of a macro typed once the session is up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub macro_on_connect: Option<String>,
+    /// Write what the terminal shows to a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_log: Option<bool>,
+    /// Values for `<V:name>` in the settings; a folder's pass down, and the closest one wins.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub variables: BTreeMap<String, String>,
+    /// Replies typed when the output shows a text; set here, they replace the folder's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expect: Option<Vec<ExpectRule>>,
+}
+
+/// Takes the parent's value when there is no own one.
+fn fill<T: Clone>(own: &mut Option<T>, parent: &Option<T>) {
+    if own.is_none() {
+        own.clone_from(parent);
+    }
 }
 
 impl Settings {
     /// These settings, with every unset value taken from `parent`.
     pub fn inherit(&self, parent: &Settings) -> Settings {
-        Settings {
-            host: self.host.clone().or_else(|| parent.host.clone()),
-            port: self.port.or(parent.port),
-            user: self.user.clone().or_else(|| parent.user.clone()),
-            identity_file: self.identity_file.clone().or_else(|| parent.identity_file.clone()),
-            jump: self.jump.clone().or_else(|| parent.jump.clone()),
-            command: self.command.clone().or_else(|| parent.command.clone()),
-            working_dir: self.working_dir.clone().or_else(|| parent.working_dir.clone()),
-            proxy: self.proxy.clone().or_else(|| parent.proxy.clone()),
-            credentials: self.credentials.clone().or_else(|| parent.credentials.clone()),
-            keepalive: self.keepalive.or(parent.keepalive),
-            reconnect: self.reconnect.or(parent.reconnect),
-            x11: self.x11.or(parent.x11),
-            forward_agent: self.forward_agent.or(parent.forward_agent),
-            baud: self.baud.or(parent.baud),
-            serial_format: self.serial_format.clone().or_else(|| parent.serial_format.clone()),
-            flow_control: self.flow_control.clone().or_else(|| parent.flow_control.clone()),
-            namespace: self.namespace.clone().or_else(|| parent.namespace.clone()),
-            kube_context: self.kube_context.clone().or_else(|| parent.kube_context.clone()),
-            container: self.container.clone().or_else(|| parent.container.clone()),
-            ftp_security: self.ftp_security.clone().or_else(|| parent.ftp_security.clone()),
-            view_only: self.view_only.or(parent.view_only),
-            scale_to_window: self.scale_to_window.or(parent.scale_to_window),
-            open_in_freerdp: self.open_in_freerdp.or(parent.open_in_freerdp),
-        }
+        let mut merged = self.clone();
+        merged.fill_route(parent);
+        merged.fill_protocols(parent);
+        merged.fill_automation(parent);
+        merged
+    }
+
+    fn fill_route(&mut self, p: &Settings) {
+        fill(&mut self.host, &p.host);
+        fill(&mut self.port, &p.port);
+        fill(&mut self.user, &p.user);
+        fill(&mut self.identity_file, &p.identity_file);
+        fill(&mut self.jump, &p.jump);
+        fill(&mut self.proxy, &p.proxy);
+        fill(&mut self.credentials, &p.credentials);
+        fill(&mut self.keepalive, &p.keepalive);
+        fill(&mut self.reconnect, &p.reconnect);
+        fill(&mut self.x11, &p.x11);
+        fill(&mut self.forward_agent, &p.forward_agent);
+    }
+
+    fn fill_protocols(&mut self, p: &Settings) {
+        fill(&mut self.command, &p.command);
+        fill(&mut self.working_dir, &p.working_dir);
+        fill(&mut self.baud, &p.baud);
+        fill(&mut self.serial_format, &p.serial_format);
+        fill(&mut self.flow_control, &p.flow_control);
+        fill(&mut self.namespace, &p.namespace);
+        fill(&mut self.kube_context, &p.kube_context);
+        fill(&mut self.container, &p.container);
+        fill(&mut self.ftp_security, &p.ftp_security);
+        fill(&mut self.view_only, &p.view_only);
+        fill(&mut self.scale_to_window, &p.scale_to_window);
+        fill(&mut self.open_in_freerdp, &p.open_in_freerdp);
+    }
+
+    fn fill_automation(&mut self, p: &Settings) {
+        fill(&mut self.before_connect, &p.before_connect);
+        fill(&mut self.after_disconnect, &p.after_disconnect);
+        fill(&mut self.wake_mac, &p.wake_mac);
+        fill(&mut self.wake_broadcast, &p.wake_broadcast);
+        fill(&mut self.macro_on_connect, &p.macro_on_connect);
+        fill(&mut self.session_log, &p.session_log);
+        fill(&mut self.expect, &p.expect);
+        let own = std::mem::take(&mut self.variables);
+        self.variables = p.variables.clone();
+        self.variables.extend(own);
     }
 }
 
@@ -218,6 +275,9 @@ pub struct Folder {
     pub settings: Settings,
     pub folders: Vec<Folder>,
     pub connections: Vec<Connection>,
+    /// For a top-level folder kept in a shared directory (a git repository or a synced
+    /// folder): that directory. It stays at the top level.
+    pub shared: Option<String>,
 }
 
 impl Folder {
@@ -250,6 +310,26 @@ mod tests {
         assert_eq!(merged.host.as_deref(), Some("a"));
         assert_eq!(merged.user.as_deref(), Some("me"));
         assert_eq!(merged.port, Some(2222));
+    }
+
+    #[test]
+    fn variables_merge_and_expect_rules_replace() {
+        let rule = |p: &str| ExpectRule { pattern: p.into(), ..ExpectRule::default() };
+        let vars =
+            |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let own = Settings { variables: vars(&[("a", "own")]), ..Settings::default() };
+        let parent = Settings {
+            variables: vars(&[("a", "parent"), ("b", "parent")]),
+            expect: Some(vec![rule("x")]),
+            session_log: Some(true),
+            ..Settings::default()
+        };
+        let merged = own.inherit(&parent);
+        assert_eq!(merged.variables, vars(&[("a", "own"), ("b", "parent")]));
+        assert_eq!(merged.expect, Some(vec![rule("x")]));
+        assert_eq!(merged.session_log, Some(true));
+        let none = Settings { expect: Some(Vec::new()), ..Settings::default() };
+        assert_eq!(none.inherit(&parent).expect, Some(Vec::new()));
     }
 
     #[test]

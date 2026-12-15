@@ -16,6 +16,7 @@ use gtk::gio;
 
 use hostdeck_core::naming;
 
+use crate::automation_menu::{self, Menus};
 use crate::background::Background;
 use crate::files_view::FilesView;
 use crate::sidebar::Sidebar;
@@ -55,6 +56,8 @@ pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
     Sidebar::connect(&ui);
     FilesView::connect(&ui);
     crate::actions::install(&ui);
+    automation_menu::refresh(&ui);
+    crate::templates::refresh(&ui);
     crate::tabs::allow_detach(&ui, &ui.tabs);
     connect_quick(&ui);
     follow_style(&ui);
@@ -75,9 +78,10 @@ fn parts(app: &adw::Application) -> Parts {
         .width_chars(48)
         .build();
     let area = TabArea::new(&tabs);
+    let menus = Menus::default();
     let split_view = adw::OverlaySplitView::builder()
         .sidebar(&sidebar_pages(&sidebar, &files))
-        .content(&content(&quick, &area))
+        .content(&content(&quick, (&area, &menus)))
         .build();
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&split_view));
@@ -90,7 +94,7 @@ fn parts(app: &adw::Application) -> Parts {
         .build();
     // Without threads the app can't do anything; this only fails if the system is out of them.
     let background = Background::new().expect("Hostdeck couldn't start its network threads");
-    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, files, quick }
+    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, files, quick, menus }
 }
 
 /// The sidebar's pages, Connections and Files, with a switcher at the bottom.
@@ -117,10 +121,10 @@ fn sidebar_pages(sidebar: &Sidebar, files: &FilesView) -> adw::ToolbarView {
     view
 }
 
-fn content(quick: &gtk::Entry, area: &TabArea) -> adw::ToolbarView {
+fn content(quick: &gtk::Entry, (area, menus): (&TabArea, &Menus)) -> adw::ToolbarView {
     let header = adw::HeaderBar::builder().title_widget(quick).build();
     START_BUTTONS.iter().for_each(|b| header.pack_start(&icon_button(b)));
-    header.pack_end(&main_menu());
+    header.pack_end(&main_menu(menus));
     header.pack_end(&icon_button(&SPLIT_BUTTON));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
@@ -137,18 +141,22 @@ fn icon_button(button: &HeaderButton) -> gtk::Button {
         .build()
 }
 
-fn main_menu() -> gtk::MenuButton {
+fn main_menu(menus: &Menus) -> gtk::MenuButton {
     let panes = gio::Menu::new();
     panes.append(Some("Split Right"), Some("win.split-right"));
     panes.append(Some("Split Down"), Some("win.split-down"));
     panes.append(Some("Close Pane"), Some("win.close-pane"));
     let app = gio::Menu::new();
+    app.append(Some("Command Palette"), Some("win.palette"));
+    app.append(Some("Reload Connections"), Some("win.reload"));
     app.append(Some("Tunnels"), Some("win.tunnels"));
     app.append(Some("Import SSH Config"), Some("win.import-ssh"));
+    app.append(Some("Generate SSH Key\u{2026}"), Some("win.generate-key"));
     app.append(Some("Preferences"), Some("win.preferences"));
     app.append(Some("About Hostdeck"), Some("win.about"));
     let menu = gio::Menu::new();
     menu.append_section(None, &panes);
+    menu.append_section(None, &automation_menu::section(menus));
     menu.append_section(None, &app);
     gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
@@ -175,7 +183,8 @@ fn follow_style(ui: &Rc<Ui>) {
     });
 }
 
-fn report(ui: &Ui, problems: &[String]) {
+/// Tells about files that couldn't be read: each on the terminal, a count in a toast.
+pub fn report(ui: &Ui, problems: &[String]) {
     for problem in problems {
         eprintln!("{}: {problem}", naming::COMMAND);
     }

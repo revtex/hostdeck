@@ -2,6 +2,7 @@
 
 use super::*;
 use hostdeck_core::app_settings::Style;
+use hostdeck_core::automation::{Cluster, Colour, ExpectRule, HighlightRule, Macro};
 use hostdeck_core::model::{Connection, Protocol};
 use hostdeck_core::tunnel::Tunnel;
 use std::fs;
@@ -19,6 +20,10 @@ fn sample() -> Tree {
     tree.add_folder(&[], "Prod").unwrap();
     let mut web = Connection::new("web-1", Protocol::Ssh);
     web.settings.x11 = Some(true);
+    web.settings.variables.insert("site".into(), "lab".into());
+    let rule =
+        ExpectRule { pattern: "Password:".into(), send: "<HIDDEN:pw>".into(), ..ExpectRule::default() };
+    web.settings.expect = Some(vec![rule]);
     web.tunnels = vec![Tunnel {
         listen_port: 8080,
         target_host: Some("db".into()),
@@ -37,7 +42,7 @@ fn tree_round_trips_and_gets_ids() {
     let mut tree = sample();
     store.save_tree(&mut tree).unwrap();
     assert!(tree.connections().iter().all(|(_, c)| c.id.len() == 32));
-    let loaded = store.load_tree();
+    let loaded = store.load_tree(&[]);
     assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
     assert_eq!(loaded.tree, tree);
     assert!(dir.join("connections/prod/_folder.toml").exists());
@@ -63,12 +68,39 @@ fn saving_removes_what_the_tree_dropped_but_not_other_files() {
 }
 
 #[test]
+fn shared_folders_live_in_their_own_directory() {
+    let dir = scratch("shared");
+    let (store, team) = (Store::at(dir.join("config")), dir.join("team-repo"));
+    let shared = [team.to_string_lossy().into_owned()];
+    let mut tree = sample();
+    tree.add_folder(&[], "Team").unwrap();
+    tree.add_connection(&["Team".to_string()], Connection::new("db", Protocol::Ssh)).unwrap();
+    tree.root.folders.iter_mut().find(|f| f.name == "Team").unwrap().shared = Some(shared[0].clone());
+    store.save_tree(&mut tree).unwrap();
+    assert!(team.join("_folder.toml").exists() && team.join("db.toml").exists());
+    assert!(!dir.join("config/connections/team").exists());
+    assert_eq!(store.load_tree(&shared).tree, tree);
+    assert_eq!(store.load_tree(&[]).tree.root.folders.len(), 1);
+    fs::write(team.join("notes.toml"), "title = \"not a connection\"").unwrap();
+    tree.remove_connection(&tree.connections().iter().find(|(_, c)| c.name == "db").unwrap().1.id.clone())
+        .unwrap();
+    store.save_tree(&mut tree).unwrap();
+    assert!(!team.join("db.toml").exists() && team.join("notes.toml").exists());
+    let missing = [dir.join("gone").to_string_lossy().into_owned(), shared[0].clone(), shared[0].clone()];
+    // The missing folder, the second copy's clashing name, and notes.toml in both copies.
+    let problems = store.load_tree(&missing).problems.join("\n");
+    assert!(problems.contains("isn\u{2019}t there") && problems.contains("already at the top"), "{problems}");
+    assert_eq!(problems.matches("notes.toml").count(), 2, "{problems}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn bad_files_are_skipped_and_reported() {
     let dir = scratch("bad");
     fs::create_dir_all(dir.join("connections")).unwrap();
     fs::write(dir.join("connections/broken.toml"), "name = ").unwrap();
     fs::write(dir.join("connections/ok.toml"), "name = \"ok\"\nprotocol = \"ssh\"\n").unwrap();
-    let loaded = Store::at(dir.clone()).load_tree();
+    let loaded = Store::at(dir.clone()).load_tree(&[]);
     assert_eq!(loaded.problems.len(), 1);
     assert_eq!(loaded.tree.connections().len(), 1);
     assert_eq!(loaded.tree.connections()[0].1.id.len(), 32);
@@ -77,7 +109,7 @@ fn bad_files_are_skipped_and_reported() {
 
 #[test]
 fn missing_folder_is_an_empty_tree() {
-    let loaded = Store::at(PathBuf::from("/nonexistent/hostdeck")).load_tree();
+    let loaded = Store::at(PathBuf::from("/nonexistent/hostdeck")).load_tree(&[]);
     assert_eq!((loaded.tree, loaded.problems.len()), (Tree::default(), 0));
 }
 
@@ -86,7 +118,10 @@ fn settings_round_trip_and_default() {
     let dir = scratch("settings");
     let store = Store::at(dir.clone());
     assert_eq!(store.load_settings(), (AppSettings::default(), None));
-    let settings = AppSettings { style: Style::Dark, scrollback: 500, ..AppSettings::default() };
+    let mut settings = AppSettings { style: Style::Dark, scrollback: 500, ..AppSettings::default() };
+    settings.variables.insert("domain".into(), "example.org".into());
+    settings.highlights =
+        vec![HighlightRule { pattern: "error".into(), colour: Colour::Red, ..HighlightRule::default() }];
     store.save_settings(&settings).unwrap();
     assert_eq!(store.load_settings(), (settings, None));
     fs::write(dir.join("settings.toml"), "colour = 1").unwrap();
@@ -107,5 +142,27 @@ fn profiles_round_trip_without_secrets() {
     assert!(!profiles[0].id.is_empty());
     let text = fs::read_to_string(store.credentials_file()).unwrap();
     assert!(text.contains("[[profile]]") && !text.contains("password"));
+    fs::remove_dir_all(&store.dir).unwrap();
+}
+
+#[test]
+fn macros_and_clusters_round_trip_with_ids() {
+    let store = Store::at(scratch("lists"));
+    assert!(store.load_macros().0.is_empty() && store.load_clusters().0.is_empty());
+    let m = Macro { name: "Update".into(), keys: "sudo apt update\r\u{3}".into(), ..Macro::default() };
+    store.save_macros(&[m.clone(), m]).unwrap();
+    let (macros, problem) = store.load_macros();
+    assert_eq!((macros.len(), problem), (2, None));
+    assert!(!macros[0].id.is_empty() && macros[0].id != macros[1].id);
+    assert_eq!(macros[0].keys, "sudo apt update\r\u{3}");
+    let web = Cluster { name: "Web".into(), connections: vec!["a".into(), "b".into()], ..Cluster::default() };
+    store.save_clusters(&[web]).unwrap();
+    assert_eq!(store.load_clusters().0[0].connections, ["a", "b"]);
+    let mut web = Connection::new("Web server", Protocol::Ssh);
+    web.settings.port = Some(2222);
+    store.save_templates(&[web]).unwrap();
+    let (templates, problem) = store.load_templates();
+    assert_eq!((templates[0].settings.port, problem), (Some(2222), None));
+    assert!(!templates[0].id.is_empty());
     fs::remove_dir_all(&store.dir).unwrap();
 }
