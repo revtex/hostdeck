@@ -16,7 +16,7 @@ From a checkout, for the current user, with no admin rights:
 
 It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hostdeck to the application menu (under Internet, or Network). Run it again to update; a copy that is running keeps running until you quit it. `./install.sh --uninstall` removes the program, the menu entry and the icon, and leaves your settings and connections. Building needs Rust (stable) and the development packages for GTK 4.18 or newer, libadwaita 1.7 or newer and VTE 0.70 or newer for GTK4 (on Arch and CachyOS: `gtk4 libadwaita vte4`).
 
-Releases appear on the [releases page](https://github.com/revtex/hostdeck/releases) (none yet), ready built for 64-bit PCs (`x86_64`, `amd64`) and 64-bit ARM (`aarch64`, `arm64`). They need Debian 13, Ubuntu 26.04, Fedora 44 or anything newer. In the folder you downloaded to:
+Releases appear on the [releases page](https://github.com/revtex/hostdeck/releases), ready built for 64-bit PCs (`x86_64`, `amd64`) and 64-bit ARM (`aarch64`, `arm64`). They need Debian 13, Ubuntu 26.04, Fedora 44 or anything newer. In the folder you downloaded to:
 
 | System | Install |
 | --- | --- |

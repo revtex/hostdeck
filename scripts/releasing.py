@@ -5,9 +5,12 @@
                                       Cargo.toml and Cargo.lock, the changelog's Unreleased
                                       entries under a heading dated today with its links, and
                                       a row in docs/quality-trend.md. Commits nothing.
+                                      A pre-release such as 1.2.3-rc.1 leaves the changelog
+                                      alone, so its entries stay for the full release.
   scripts/releasing.py notes 1.2.3    print that version's changelog entries; fails unless
                                       Cargo.toml has the same version and the changelog
-                                      a section for it (.github/workflows/release.yml)
+                                      a section for it (.github/workflows/release.yml). A
+                                      pre-release's notes are the Unreleased entries.
   scripts/releasing.py version        print the version in Cargo.toml
 """
 
@@ -30,6 +33,10 @@ VERSION = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?")
 
 def package():
     return tomllib.loads(MANIFEST.read_text())["workspace"]["package"]
+
+
+def is_pre_release(version):
+    return "-" in version
 
 
 def release_headings(lines):
@@ -83,8 +90,8 @@ def with_version(manifest, version):
 def prepare(version):
     if not VERSION.fullmatch(version):
         sys.exit(f"'{version}' should look like 1.2.3 or 1.2.3-rc.1")
-    new_changelog = released(CHANGELOG.read_text(), version, datetime.date.today())
-    CHANGELOG.write_text(new_changelog)
+    if not is_pre_release(version):
+        CHANGELOG.write_text(released(CHANGELOG.read_text(), version, datetime.date.today()))
     MANIFEST.write_text(with_version(MANIFEST.read_text(), version))
     subprocess.run(["cargo", "update", "--workspace", "--offline", "--quiet"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "-I", "scripts/trend.py", "--record", version], cwd=ROOT, check=True)
@@ -96,9 +103,10 @@ def notes(version):
     if current != version:
         sys.exit(f"Cargo.toml says {current}, not {version}: run scripts/releasing.py prepare {version} first.")
     lines = CHANGELOG.read_text().splitlines()
-    if version not in [v for v, _ in release_headings(lines)]:
-        sys.exit(f"CHANGELOG.md has no section for {version}.")
-    print(entries(lines, version))
+    found = entries(lines, "Unreleased" if is_pre_release(version) else version)
+    if not found:
+        sys.exit(f"CHANGELOG.md has no entries for {version}.")
+    print(found)
 
 
 def main():

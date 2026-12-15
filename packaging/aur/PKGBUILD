@@ -23,7 +23,8 @@ sha256sums=('SKIP')
 pkgver() {
     cd hostdeck
     local version
-    version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+    # Without a pre-release's "-rc.1": pacman allows no hyphen, and the commit count orders them.
+    version="$(sed -n 's/^version = "\([0-9.]*\).*"$/\1/p' Cargo.toml | head -n 1)"
     printf '%s.r%s.g%s' "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
