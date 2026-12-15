@@ -110,7 +110,7 @@ When the user requests a durable behavior change, record it here or in the relev
 | Path | What it covers |
 | --- | --- |
 | [crates/hostdeck-app/AGENTS.md](crates/hostdeck-app/AGENTS.md) | The `hostdeck` binary: command line and desktop integration. It stays thin and starts the UI from `hostdeck-ui`. |
-| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick connect, proxies, SSH, Telnet, serial, FTP and VNC plans, remote desktop placement and held keys, Docker and Kubernetes command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colours. No GUI toolkit, no external programs. |
+| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick connect, proxies, SSH, Telnet, serial, FTP, VNC and RDP plans, RDP certificate fingerprints, keyboard scancodes, FreeRDP's arguments, remote desktop placement and held keys, Docker and Kubernetes command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colours. No GUI toolkit, no external programs. |
 | [crates/hostdeck-import/AGENTS.md](crates/hostdeck-import/AGENTS.md) | Parsers from other tools' files (`~/.ssh/config`) into connections. |
 | [crates/hostdeck-store/AGENTS.md](crates/hostdeck-store/AGENTS.md) | The TOML files on disk: connection tree, credential profiles, app settings, ids. |
 | [crates/hostdeck-secrets/AGENTS.md](crates/hostdeck-secrets/AGENTS.md) | Passwords and passphrases in the Secret Service keyring (a keyring file in test runs). |
@@ -119,6 +119,7 @@ When the user requests a durable behavior change, record it here or in the relev
 | [crates/hostdeck-term/AGENTS.md](crates/hostdeck-term/AGENTS.md) | Telnet (written in-house) and serial port sessions. |
 | [crates/hostdeck-ftp/AGENTS.md](crates/hostdeck-ftp/AGENTS.md) | The FTP and FTPS session behind the Files page. |
 | [crates/hostdeck-vnc/AGENTS.md](crates/hostdeck-vnc/AGENTS.md) | The VNC (RFB) session on a byte stream the window opens: login, screen updates, input, clipboard. |
-| [crates/hostdeck-ui/AGENTS.md](crates/hostdeck-ui/AGENTS.md) | The GTK4/libadwaita window: sidebar, files page (SFTP or FTP) and transfers, tabs and splits, terminals (sessions and local helper programs), remote desktop tabs, dialogs, tunnels manager, theming. |
+| [crates/hostdeck-rdp/AGENTS.md](crates/hostdeck-rdp/AGENTS.md) | The RDP session on a byte stream the window opens: certificate check, NLA or TLS login, screen updates, pointer, input as scancodes, clipboard; and FreeRDP in its own window as the fallback. |
+| [crates/hostdeck-ui/AGENTS.md](crates/hostdeck-ui/AGENTS.md) | The GTK4/libadwaita window: sidebar, files page (SFTP or FTP) and transfers, tabs and splits, terminals (sessions and local helper programs), remote desktop tabs (VNC, RDP), dialogs, tunnels manager, theming. |
 
 Other docs: [README.md](README.md) (use and install), [docs/architecture.md](docs/architecture.md) (how the parts fit), [docs/features.md](docs/features.md) (feature checklist), [docs/roadmap.md](docs/roadmap.md) (milestones and test servers), [docs/STANDARD.md](docs/STANDARD.md) (the base standard).

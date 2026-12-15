@@ -12,6 +12,7 @@ repository = "https://github.com/revtex/hostdeck"
 hostdeck-core = { path = "crates/hostdeck-core" }
 hostdeck-ftp = { path = "crates/hostdeck-ftp" }
 hostdeck-import = { path = "crates/hostdeck-import" }
+hostdeck-rdp = { path = "crates/hostdeck-rdp" }
 hostdeck-secrets = { path = "crates/hostdeck-secrets" }
 hostdeck-session = { path = "crates/hostdeck-session" }
 hostdeck-ssh = { path = "crates/hostdeck-ssh" }
@@ -45,11 +46,18 @@ suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-ru
 rustls-native-certs = "0.8"
 # The VNC (RFB) protocol and its decoders; Hostdeck draws the pictures itself.
 vnc-rs = "0.6.1"
+# The RDP protocol: connecting (TLS, NLA), the session, decoders, input and the clipboard
+# channel; Hostdeck draws the pictures itself. TLS uses rustls with ring, as for FTP.
+ironrdp = { version = "0.18", features = ["connector", "session", "graphics", "input", "cliprdr", "svc", "dvc", "displaycontrol"] }
+ironrdp-tokio = "0.13"
+ironrdp-tls = { version = "0.3", features = ["rustls-ring"] }
+# SHA-256 for RDP certificate fingerprints; already built for russh, oo7 and IronRDP.
+sha2 = "0.11.3"
 # Serial ports; libudev is left off, so ports are listed from /dev instead.
 serialport = { version = "4.10.1", default-features = false }
 # SFTP over a russh channel; the optional async-trait feature is left off.
 russh-sftp = { version = "4.0.0", default-features = false }
-tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 toml = "1"
 vte = { package = "vte4", version = "0.10" }
 

@@ -8,6 +8,7 @@ repository.workspace = true
 [dependencies]
 hostdeck-core.workspace = true
 hostdeck-ftp.workspace = true
+hostdeck-rdp.workspace = true
 hostdeck-store.workspace = true
 hostdeck-import.workspace = true
 hostdeck-secrets.workspace = true

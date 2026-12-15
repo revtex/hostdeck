@@ -6,7 +6,7 @@ Each component owns the paths listed (folders or files) and may use only the com
 
 | Component | Paths | Owns | Depends on |
 | --- | --- | --- | --- |
-| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial, FTP and VNC plans, remote-desktop placement and pointer mapping, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
+| `hostdeck-core` | `crates/hostdeck-core` | names and folders, test-run detection, the connection model and tree, settings inheritance, credential profiles, search, quick-connect parsing, proxy addresses, SSH plans (jump hosts, secrets, forwarding), Telnet, serial, FTP, VNC and RDP plans (with FreeRDP's command line), remote-desktop placement and pointer mapping, keyboard scancodes, RDP certificate fingerprints, the `docker` and `kubectl` command lines, Mosh start-up text, saved tunnels, remote paths, app settings, terminal colour schemes | nothing |
 | `hostdeck-import` | `crates/hostdeck-import` | parsers that turn other tools' files (`~/.ssh/config`) into connections | `hostdeck-core` |
 | `hostdeck-store` | `crates/hostdeck-store` | the TOML files on disk: the connection tree, credential profiles, app settings, new ids | `hostdeck-core` |
 | `hostdeck-secrets` | `crates/hostdeck-secrets` | passwords and passphrases in the Secret Service keyring (a keyring file in test runs) | `hostdeck-core` |
@@ -15,7 +15,8 @@ Each component owns the paths listed (folders or files) and may use only the com
 | `hostdeck-term` | `crates/hostdeck-term` | terminals over a byte stream: Telnet (protocol written in-house) and serial ports | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ftp` | `crates/hostdeck-ftp` | the FTP and FTPS file browser's session | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-vnc` | `crates/hostdeck-vnc` | the VNC (RFB) session on a byte stream the caller opens: login, screen updates, input, clipboard | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, the remote desktop view, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc` |
+| `hostdeck-rdp` | `crates/hostdeck-rdp` | the RDP session on a byte stream the caller opens: TLS and the server certificate check, NLA or TLS login, screen updates, pointer, input as scancodes, the text clipboard; and running FreeRDP in its own window as the fallback | `hostdeck-core`, `hostdeck-session` |
+| `hostdeck-ui` | `crates/hostdeck-ui` | the GTK4/libadwaita window: sidebar, tabs and splits, terminals (sessions, and local programs for Mosh, Docker and Kubernetes), dialogs and login prompts, the files page (SFTP or FTP) and transfer queue, edit-in-place, the tunnels manager, the remote desktop view, theming | `hostdeck-core`, `hostdeck-ftp`, `hostdeck-import`, `hostdeck-secrets`, `hostdeck-session`, `hostdeck-ssh`, `hostdeck-store`, `hostdeck-term`, `hostdeck-vnc`, `hostdeck-rdp` |
 | `hostdeck-app` | `crates/hostdeck-app` | the binary: command line, starts the UI | `hostdeck-core`, `hostdeck-ui` |
 
 ### Planned components
@@ -34,7 +35,6 @@ The table above holds only what exists, because the check fails on paths that do
 | `hostdeck-term` | Telnet and serial | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ftp` | FTP and FTPS file sessions | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-vnc` | RFB client and decoders | `hostdeck-core`, `hostdeck-session` |
-| `hostdeck-rdp` | IronRDP glue and the FreeRDP fallback launcher | `hostdeck-core`, `hostdeck-session` |
 | `hostdeck-ui` | GTK4/libadwaita window, sidebar, tabs and splits, terminal view (VTE), desktop view, file browser, dialogs, theming | all of the above |
 | `hostdeck-app` | The `hostdeck` binary: command line (`hostdeck`, `hostdeck connect NAME`, `hostdeck import FILE`), starts the runtime and the UI | `hostdeck-ui`, `hostdeck-core` |
 
@@ -99,9 +99,12 @@ An FTP connection has no terminal: opening it shows the Files page, which connec
 5. Keys (GDK key values are X keysyms), pointer, wheel and clipboard go back as `Command::Desktop(Input)`; positions are mapped onto the remote screen by core's `desktop::place` and `to_remote`. Every 40 ms the session asks the server for what changed, unless a request is still unanswered (resent after 2 s); one request at a time keeps the server from sending the same rectangles twice.
 6. The tab's widgets hold the pane; closing the tab drops it, which sends `Command::Close`. A desktop tab has no splits.
 
-### RDP (later milestone)
+### RDP
 
-Desktop sessions follow the VNC pattern: the protocol crate runs on the runtime and exchanges only `desktop` messages with the window, which draws them with the same view.
+1. Opening an RDP connection makes the same desktop tab. Core works out an `RdpPlan` (host, port, user and domain, keyring entry, size from the tab, scaling, view only, FreeRDP or not) and the window hands `hostdeck-rdp` the same `Connect` function as for VNC.
+2. Each login try opens a stream, upgrades it to TLS and checks the certificate (`known_rdp_hosts`); only then are the user name and password asked or taken from the keyring, and NLA (CredSSP) or TLS login runs. A refused password is asked again on a new stream.
+3. The session stage turns frames into `Event::Desktop(Update)` (pixels, pointer, default cursor, clipboard text), and input comes back as fast-path events: keys as scancodes from the XKB key code, pointer, buttons, wheel. When the server deactivates the session (to change the desktop size), the activation sequence runs again and the picture takes the new size.
+4. In FreeRDP mode, the certificate is checked the same way, then a relay on 127.0.0.1 takes FreeRDP's connection over the tab's route; FreeRDP gets its arguments on standard input and logs to a private file Hostdeck follows, to know when it logged in and why it stopped.
 
 ## Decisions
 
@@ -135,4 +138,12 @@ Desktop sessions follow the VNC pattern: the protocol crate runs on the runtime 
 - **Package for milestone 6** (approved by the user): `vnc-rs` (MIT/Apache-2.0), the RFB protocol and its decoders (Raw, CopyRect, Tight, ZRLE, TRLE, the pointer and desktop-size extras). It brings 16 small crates (`aes`, `md-5` and friends for the VNC and Apple logins, `parking_lot`, `thiserror` 1, `tokio-stream`), all MIT/Apache-2.0.
 - **VNC encryption through SSH jump hosts, VeNCrypt later**: vnc-rs offers only no login, the VNC password and Apple's login, with no way to add security types, so VeNCrypt would need a fork. Jump hosts reuse the built-in SSH (host keys, logins, keyring) and encrypt as far as the last jump host.
 - **The window draws desktops, the session crate keeps the shapes**: the framebuffer, updates and input live in `hostdeck-session` (no GTK), so RDP can reuse them and they are unit tested; the window only turns them into textures and events. A new texture from the whole framebuffer at most every 15 ms keeps the code simple; uploading changed rectangles only is a later speed-up if large screens need it.
+- **Packages for milestone 7** (approved by the user): IronRDP (`ironrdp` 0.18 with the connector, session, graphics, input, clipboard and channel parts, `ironrdp-tokio`, `ironrdp-tls` on rustls with ring; MIT/Apache-2.0), about 115 crates on Linux. It brings the `sspi`/`picky` NLA stack, the smart-card crates `sspi` always pulls in, and C zlib through `flate2`; no `aws-lc`. `sha2` (MIT/Apache-2.0, already built for russh and oo7) for certificate fingerprints. The workspace's tokio gained its `process` feature to run FreeRDP.
+- **One allowed deprecation in `hostdeck-rdp`** (approved by the user): IronRDP's `Config` has no constructor, so a struct literal must name every field, including the deprecated `enable_audio_playback`; `crates/hostdeck-rdp/src/config.rs` has the one `#[expect(deprecated)]`. Remove it when IronRDP drops the field or adds a constructor.
+- **RDP certificates in Hostdeck's own `known_rdp_hosts`** (`host port SHA-256`), not FreeRDP's store: one a trusted authority vouches for is accepted as is; any other is trusted on first use like an SSH host key, and a changed one is refused with the line to remove. The TLS handshake can't wait for the user, so it notes the certificate and the decision comes right after, before NLA sends any password.
+- **RDP keys as scancodes**: `Input::Key` carries the XKB key code as well as the keysym, and `hostdeck-core` maps the code to a scancode, so the server's keyboard layout decides what a key types, as it does for a local Windows keyboard. VNC keeps sending keysyms.
+- **FreeRDP through a local relay**: in its own window, FreeRDP connects to a port on 127.0.0.1 that Hostdeck opens to the server by the tab's own route (jump hosts, proxy or direct), so every route works the same and FreeRDP needs no SSH. Hostdeck checks the certificate first and passes FreeRDP only that fingerprint to accept; the login goes on FreeRDP's standard input (`/args-from:stdin`) so it never shows in the process list.
+- **RDP certificate before password, with one quiet reconnect**: the user is asked for the certificate, user name and password in that order, all after TLS and before NLA, so nothing secret goes to an unchecked server. Servers drop a connection left waiting in the login, so a login that took more than 5 s of the user's time and then failed with a dropped connection is tried once more on a new stream, without asking again.
+- **FreeRDP's log through a file**: FreeRDP buffers its console output until it exits, so Hostdeck sets `WLOG_APPENDER=FILE` and reads the file as it grows, in a 0700 folder under the cache, deleted after each run. A note it logs only after logging in (`gdi_init_ex`) tells Hostdeck when to save a kept password and say the window is open; `ERRCONNECT_` errors say why it stopped.
+- **IronRDP's futures are boxed where they are made**: rustc can't prove its connection, read and write futures may move between threads when they are nested in futures that borrow (a known higher-ranked lifetime limit), so `hostdeck-rdp` boxes them as `Sendable` at the call.
 - **Watch rdw**: GNOME's Rust GTK4 remote-desktop widgets (VNC, RDP on IronRDP, SPICE). They aren't published yet; adopt them if they stabilise. They're also the likely route to SPICE.

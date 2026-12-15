@@ -57,8 +57,9 @@ pub fn wheel_bits((dx, dy): (f64, f64)) -> Vec<u8> {
     bits
 }
 
-/// The keysyms of Control, Alt and Delete, pressed in that order and let go in reverse.
-pub const CTRL_ALT_DEL: [u32; 3] = [0xffe3, 0xffe9, 0xffff];
+/// Left Control, left Alt and Delete as (XKB key code, keysym), pressed in that order and let
+/// go in reverse.
+pub const CTRL_ALT_DEL: [(u32, u32); 3] = [(37, 0xffe3), (64, 0xffe9), (119, 0xffff)];
 
 /// Keys held down: each hardware key code with the keysym it went down as. A key is let go as
 /// what it was pressed as, even if Shift changed in between, so no key sticks on the remote side.
@@ -73,17 +74,17 @@ impl HeldKeys {
         }
     }
 
-    /// The keysym to let go for a key coming up.
-    pub fn release(&mut self, (code, keysym): (u32, u32)) -> u32 {
+    /// The key code and keysym to let go for a key coming up.
+    pub fn release(&mut self, (code, keysym): (u32, u32)) -> (u32, u32) {
         match self.0.iter().position(|(held, _)| *held == code) {
-            Some(index) => self.0.remove(index).1,
-            None => keysym,
+            Some(index) => self.0.remove(index),
+            None => (code, keysym),
         }
     }
 
-    /// Every held key's keysym, last pressed first, for letting all go (the view lost focus).
-    pub fn release_all(&mut self) -> Vec<u32> {
-        self.0.drain(..).rev().map(|(_, keysym)| keysym).collect()
+    /// Every held key, last pressed first, for letting all go (the view lost focus).
+    pub fn release_all(&mut self) -> Vec<(u32, u32)> {
+        self.0.drain(..).rev().collect()
     }
 }
 
@@ -114,10 +115,10 @@ mod tests {
         held.press((38, 0x41));
         held.press((38, 0x41));
         held.press((50, 0xffe1));
-        assert_eq!(held.release((38, 0x61)), 0x41);
-        assert_eq!(held.release((38, 0x61)), 0x61);
+        assert_eq!(held.release((38, 0x61)), (38, 0x41));
+        assert_eq!(held.release((38, 0x61)), (38, 0x61));
         held.press((64, 0xffe9));
-        assert_eq!(held.release_all(), vec![0xffe9, 0xffe1]);
+        assert_eq!(held.release_all(), vec![(64, 0xffe9), (50, 0xffe1)]);
         assert!(held.release_all().is_empty());
     }
 

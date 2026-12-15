@@ -7,6 +7,7 @@ mod commands;
 mod desktop_draw;
 mod desktop_input;
 mod desktop_pane;
+mod desktop_start;
 mod edit_remote;
 mod editor;
 mod files_actions;

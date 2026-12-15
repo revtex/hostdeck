@@ -1,0 +1,18 @@
+[package]
+name = "hostdeck-rdp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hostdeck-core.workspace = true
+hostdeck-session.workspace = true
+ironrdp.workspace = true
+ironrdp-tokio.workspace = true
+ironrdp-tls.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Connection and folder dialogs, duplicate and delete (with a confirmation), all from a right-click menu or the + menu.
 - Instant search across names, addresses, protocols, folders and tags.
 - Local terminals in tabs, split right or down, with tabs that can be dragged out into their own window.
-- Quick-connect bar that understands `user@host:port`, `ssh://`, `rdp://`, `serial:/dev/…`, `local` and more; protocols that aren't built yet say so.
+- Quick-connect bar that understands `user@host:port`, `ssh://`, `rdp://`, `serial:/dev/…`, `local` and more.
 - Import of plain hosts from `~/.ssh/config`.
 - Connections saved as one readable TOML file each, in a folder per sidebar folder.
 - Preferences: light, dark or follow the desktop; terminal font, scrollback and copy on select.
@@ -42,3 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VNC desktops in tabs, drawn by Hostdeck itself: scaled to the tab or at full size, keyboard, mouse and wheel, the remote pointer, and the clipboard both ways. Passwords can be saved in the keyring.
 - VNC through SSH jump hosts (encrypted all the way to the last one), or directly or through a proxy.
 - A VNC tab's toolbar switches scaling and sends Ctrl+Alt+Delete. View Only watches without sending keys or mouse.
+- RDP desktops in tabs, drawn by Hostdeck itself (IronRDP): NLA or TLS logins with `DOMAIN\user`, the desktop sized to the tab (and following the server when it changes the size), keyboard (any layout, sent as scancodes), mouse and wheel, the remote pointer, and text clipboard both ways. Passwords can be saved in the keyring, and a refused one is asked again.
+- RDP server certificates: one a trusted authority vouches for is accepted; any other is shown with its fingerprint to trust once or always (kept in `known_rdp_hosts`), and a changed one is refused. No password is sent before this check.
+- RDP through SSH jump hosts, or directly or through a proxy, with the same toolbar and View Only as VNC.
+- Open in FreeRDP's Own Window (per connection or folder): FreeRDP 3, if installed, shows the RDP connection instead, through the same route and certificate check; the password goes to it privately, never on its command line, and is saved only once FreeRDP has logged in with it.

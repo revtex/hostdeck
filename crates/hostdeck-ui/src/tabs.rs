@@ -57,18 +57,11 @@ fn empty_page() -> adw::StatusPage {
         .build()
 }
 
-/// Opens `spec` in a new tab of the main window, if this version can open it.
+/// Opens `spec` in a new tab of the main window.
 pub fn open(ui: &Rc<Ui>, spec: &Spec) {
-    if !spec.protocol.is_available() {
-        let label = spec.protocol.label();
-        ui.toast(&format!(
-            "{label} connections aren't supported yet; they come in a later version of Hostdeck."
-        ));
-        return;
-    }
     match spec.protocol {
         Protocol::Ftp => return crate::ftp_open::open(ui, spec),
-        Protocol::Vnc => return crate::desktop_pane::open(ui, spec),
+        Protocol::Vnc | Protocol::Rdp => return crate::desktop_pane::open(ui, spec),
         _ => {}
     }
     let terminal = ui.new_pane(spec);

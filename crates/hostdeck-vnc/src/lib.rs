@@ -8,16 +8,9 @@ mod login;
 mod pace;
 mod relay;
 
-use std::future::Future;
-use std::pin::Pin;
-
 use hostdeck_core::vnc_plan::VncPlan;
-use hostdeck_session::{Command, Event, Events, Remote, Session, Stream};
-
-/// Opens the byte stream to the VNC server, asking its questions (SSH logins) through the
-/// events; called again for each password try.
-pub type Connect =
-    Box<dyn Fn(Events) -> Pin<Box<dyn Future<Output = Result<Stream, String>> + Send>> + Send + Sync>;
+pub use hostdeck_session::Connect;
+use hostdeck_session::{Command, Event, Remote, Session};
 
 /// Starts a VNC session for `plan`. `Event::Connected` means the screen is coming;
 /// `Command::Close` ends it.

@@ -1,28 +1,28 @@
-//! Remote desktop tabs (VNC): the remote screen in a picture that scales to the tab or shows
+//! Remote desktop tabs (VNC, RDP): the remote screen in a picture that scales to the tab or shows
 //! at its own size, a small toolbar, and a status card while connecting or after a drop.
 //! The tab's widgets hold the pane; when the tab closes the pane is dropped, which ends the
 //! session. Input lives in `desktop_input`, drawing in `desktop_draw`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 
 use gtk::glib;
 use gtk::prelude::*;
 use hostdeck_core::desktop::HeldKeys;
-use hostdeck_core::vnc_plan::VncPlan;
 use hostdeck_session::desktop::{Framebuffer, Input};
 use hostdeck_session::{Command, Event};
-use hostdeck_ssh::Route;
 use tokio::sync::mpsc;
 
 use crate::items::protocol_icon;
 use crate::state::Spec;
 use crate::ui::Ui;
-use crate::{desktop_draw, desktop_input, panes};
+use crate::{desktop_draw, desktop_input, desktop_start, panes};
 
 /// Seconds before an automatic reconnect.
 const RECONNECT_DELAY: u32 = 5;
+
+/// About the toolbar's height, for sizing a desktop before the tab is laid out.
+const TOOLBAR_HEIGHT: i32 = 46;
 
 /// One remote desktop tab.
 pub struct Desktop {
@@ -150,15 +150,22 @@ impl Desktop {
     /// Starts (or restarts) the session.
     fn connect(self: &Rc<Self>) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let plan = ui.state.borrow().vnc_plan(&self.spec);
-        let plan = match plan {
-            Ok(plan) => plan,
+        let session = match desktop_start::start(&ui, (&self.spec, self.space(&ui))) {
+            Ok(session) => session,
             Err(why) => return self.ended(&why),
         };
-        let session = hostdeck_vnc::start(ui.background.handle(), (plan.clone(), connector(plan)));
         *self.commands.borrow_mut() = Some(session.commands);
         self.show(&format!("Connecting to {}\u{2026}", self.spec.title), false);
         glib::spawn_future_local(crate::desktop_draw::follow(Rc::downgrade(self), session.events));
+    }
+
+    /// The room the tab has for the desktop: the picture's, or before it is laid out, the
+    /// tabs' less the toolbar.
+    fn space(&self, ui: &Ui) -> (i32, i32) {
+        let Some(picture) = self.picture.upgrade().filter(|p| p.width() > 0) else {
+            return (ui.tabs.width(), ui.tabs.height() - TOOLBAR_HEIGHT);
+        };
+        (picture.width(), picture.height())
     }
 
     /// Sends input to the session, if it is up.
@@ -211,21 +218,6 @@ impl Desktop {
         }
         desktop_input::forget_clipboard(self);
     }
-}
-
-/// Opens the stream to the VNC server, through the SSH jump hosts when there are any.
-fn connector(plan: VncPlan) -> hostdeck_vnc::Connect {
-    let plan = Arc::new(plan);
-    Box::new(move |events| {
-        let plan = plan.clone();
-        Box::pin(async move {
-            let route = match &plan.gateway {
-                Some(gateway) => Route::Gateway(gateway),
-                None => Route::Direct(plan.proxy.as_ref()),
-            };
-            hostdeck_ssh::open_stream(route, (&plan.host, plan.port), &events).await.map_err(|f| f.0)
-        })
-    })
 }
 
 fn first_upper(text: &str) -> String {

@@ -53,6 +53,16 @@ pub fn known_hosts() -> PathBuf {
     }
 }
 
+/// The RDP server certificates the user trusts (`rdp_hosts`), in Hostdeck's settings folder.
+pub fn known_rdp_hosts() -> PathBuf {
+    config_dir().join("known_rdp_hosts")
+}
+
+/// The private folder FreeRDP writes its log to while Hostdeck runs it.
+pub fn freerdp_logs() -> PathBuf {
+    cache_dir().join("freerdp")
+}
+
 /// An XDG base folder: `var` when it is absolute, otherwise `~/<fallback>`.
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     absolute(std::env::var_os(var)).unwrap_or_else(|| home().join(fallback))

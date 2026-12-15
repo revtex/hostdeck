@@ -82,6 +82,7 @@ impl SettingsForm {
         self.port.set_visible(protocol_rows::uses(protocol, "port"));
         self.user.set_visible(protocol_rows::uses(protocol, "user"));
         self.ports.set_visible(protocol == Protocol::Serial);
+        self.extra.show_for(protocol);
     }
 
     fn common_groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {

@@ -1,4 +1,4 @@
-//! Desktop sessions (VNC, later RDP): screen updates out, keys, pointer and clipboard in, and
+//! Desktop sessions (VNC, RDP): screen updates out, keys, pointer and clipboard in, and
 //! the framebuffer the window keeps, which updates are drawn into. Pixels are 4 bytes each, in
 //! the order blue, green, red, unused, which is what GDK calls `B8g8r8x8`.
 
@@ -43,6 +43,8 @@ pub enum Update {
         rect: Rect,
         data: Vec<u8>,
     },
+    /// Show the local pointer's usual picture.
+    DefaultCursor,
     Bell,
     /// The remote clipboard's text.
     Clipboard(String),
@@ -51,8 +53,9 @@ pub enum Update {
 /// From the window to the session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
-    /// A key, by its X keysym (which GDK key values are).
-    Key { keysym: u32, down: bool },
+    /// A key: its hardware code as GDK gives it (an XKB key code, the Linux input code plus 8;
+    /// RDP sends that) and its X keysym (which GDK key values are; VNC sends that).
+    Key { code: u32, keysym: u32, down: bool },
     /// The pointer's position on the remote screen and the buttons held (bit 0 left, 1 middle,
     /// 2 right, 3 and 4 wheel up and down, 5 and 6 wheel left and right).
     Pointer { x: u16, y: u16, buttons: u8 },

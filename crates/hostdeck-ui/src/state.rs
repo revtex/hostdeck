@@ -4,6 +4,7 @@
 use hostdeck_core::app_settings::AppSettings;
 use hostdeck_core::credentials::CredentialProfile;
 use hostdeck_core::model::{Connection, Protocol, Settings};
+use hostdeck_core::rdp_plan::{self, RdpPlan};
 use hostdeck_core::ssh_plan::{self, Context, SshPlan, Target};
 use hostdeck_core::tree::{FolderPath, Tree};
 use hostdeck_core::vnc_plan::{self, VncPlan};
@@ -78,6 +79,10 @@ impl State {
     /// What a VNC pane has to do for `spec`, or what is missing.
     pub fn vnc_plan(&self, spec: &Spec) -> Result<VncPlan, String> {
         vnc_plan::plan(&self.context(), &spec.target())
+    }
+
+    pub fn rdp_plan(&self, spec: &Spec) -> Result<RdpPlan, String> {
+        rdp_plan::plan(&self.context(), &spec.target())
     }
 
     fn context(&self) -> Context<'_> {

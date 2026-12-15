@@ -6,7 +6,7 @@ The VNC (RFB) session, using `vnc-rs`. It runs a `VncPlan` from `hostdeck-core` 
 
 ## Ownership
 
-- `src/lib.rs`: `Connect` (opens the stream; called again for each password try) and `start(runtime, (plan, connect))`, returning a `Session`; a close while logging in ends it quietly.
+- `src/lib.rs`: re-exports `hostdeck_session::Connect` (opens the stream; called again for each password try) and `start(runtime, (plan, connect))`, returning a `Session`; a close while logging in ends it quietly.
 - `src/login.rs`: the handshake: encodings (Tight, ZRLE, TRLE, CopyRect, Raw, plus the pointer and desktop-size extras), BGRx pixels, a shared session, the password asked through `Event::Ask` only when the server wants one, up to 3 tries (a server's refusal after a typed password counts as a wrong password, so it asks again), and `Event::SaveSecret` for a kept password that worked.
 - `src/relay.rs`: the running session: server events out, window input in, an update request when one is due.
 - `src/pace.rs`: when to ask for the next update: checked every 40 ms, at most one request out at a time, sent again after 2 s without an answer (tested).

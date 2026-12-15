@@ -24,6 +24,7 @@ pub struct ProtocolRows {
     ftp_security: adw::ComboRow,
     scale_to_window: adw::ComboRow,
     view_only: adw::ComboRow,
+    freerdp: adw::ComboRow,
 }
 
 impl ProtocolRows {
@@ -41,6 +42,7 @@ impl ProtocolRows {
             ftp_security: word_row("Encryption", (&SECURITY_CHOICES, s.ftp_security.as_deref())),
             scale_to_window: choice_row("Scale to the Window (Yes if unset)", s.scale_to_window),
             view_only: choice_row("View Only (keys and mouse aren\u{2019}t sent)", s.view_only),
+            freerdp: choice_row("Open in FreeRDP\u{2019}s Own Window", s.open_in_freerdp),
         }
     }
 
@@ -53,8 +55,9 @@ impl ProtocolRows {
             [self.namespace.upcast_ref(), self.kube_context.upcast_ref(), self.container.upcast_ref()];
         let pod = group("Kubernetes", "The pod goes in Host.", &pod_rows);
         let ftp = group("FTP", "", &[self.ftp_security.upcast_ref()]);
-        let desktop =
-            group("Remote Desktop", "", &[self.scale_to_window.upcast_ref(), self.view_only.upcast_ref()]);
+        let desktop_rows =
+            [self.scale_to_window.upcast_ref(), self.view_only.upcast_ref(), self.freerdp.upcast_ref()];
+        let desktop = group("Remote Desktop", "", &desktop_rows);
         [serial, pod, ftp, desktop]
     }
 
@@ -75,7 +78,13 @@ impl ProtocolRows {
         }
         settings.scale_to_window = chosen(&self.scale_to_window);
         settings.view_only = chosen(&self.view_only);
+        settings.open_in_freerdp = chosen(&self.freerdp);
         Ok(())
+    }
+
+    /// Shows the rows within the groups that only some of the group's protocols use.
+    pub fn show_for(&self, protocol: Protocol) {
+        self.freerdp.set_visible(uses(protocol, "freerdp"));
     }
 }
 
@@ -83,26 +92,27 @@ impl ProtocolRows {
 pub const SECTIONS: [&str; 9] =
     ["address", "login", "connection", "program", "forwarding", "serial", "kubernetes", "ftp", "desktop"];
 
-/// The protocols that use each section, or the "port" or "user" row; other sections are
-/// for every protocol.
-const USED_BY: [(&str, &[Protocol]); 11] = {
+/// The protocols that use each section, or the "port", "user" or "freerdp" row; other
+/// sections are for every protocol.
+const USED_BY: [(&str, &[Protocol]); 12] = {
     use Protocol::*;
     [
         ("address", &[Ssh, Mosh, Telnet, Serial, Ftp, Docker, Kubernetes, Rdp, Vnc]),
         ("port", &[Ssh, Mosh, Telnet, Ftp, Rdp, Vnc]),
         ("user", &[Ssh, Mosh, Ftp, Docker, Rdp]),
         ("login", &[Ssh, Mosh, Ftp, Docker, Rdp, Vnc]),
-        ("connection", &[Ssh, Mosh, Telnet, Serial, Vnc]),
+        ("connection", &[Ssh, Mosh, Telnet, Serial, Rdp, Vnc]),
         ("program", &[Local, Ssh, Docker, Kubernetes]),
         ("forwarding", &[Ssh]),
         ("serial", &[Serial]),
         ("kubernetes", &[Kubernetes]),
         ("ftp", &[Ftp]),
         ("desktop", &[Rdp, Vnc]),
+        ("freerdp", &[Rdp]),
     ]
 };
 
-/// Whether `protocol` uses a settings section, or the "port" or "user" row.
+/// Whether `protocol` uses a settings section, or the "port", "user" or "freerdp" row.
 pub fn uses(protocol: Protocol, section: &str) -> bool {
     USED_BY.iter().find(|(name, _)| *name == section).is_none_or(|(_, users)| users.contains(&protocol))
 }
@@ -194,7 +204,9 @@ mod tests {
             uses(Protocol::Vnc, "desktop")
                 && uses(Protocol::Vnc, "connection")
                 && !uses(Protocol::Vnc, "user")
+                && !uses(Protocol::Vnc, "freerdp")
         );
+        assert!(uses(Protocol::Rdp, "connection") && uses(Protocol::Rdp, "freerdp"));
         assert!(
             SECTIONS
                 .iter()

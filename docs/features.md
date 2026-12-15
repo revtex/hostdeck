@@ -21,8 +21,8 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Docker container exec | new | done | 5 | `docker exec -it` in a terminal tab; `docker` is an optional helper |
 | Kubernetes pod exec | new | done | 5 | `kubectl exec -it` with namespace, context and container; `kubectl` is an optional helper |
 | VNC in a tab | both | partial | 6 | vnc-rs in a tab: scaling, keyboard, mouse, remote pointer, clipboard, view only, through SSH jump hosts. Missing: VeNCrypt/TLS (vnc-rs has no hook for it; use jump hosts) and clipboard text beyond ASCII (vnc-rs sends UTF-8 where RFB wants Latin-1) |
-| RDP in a tab | both | missing | 7 | IronRDP |
-| Open RDP in FreeRDP instead | Ásbrú | missing | 7 | Per-connection fallback; `xfreerdp` is an optional helper |
+| RDP in a tab | both | partial | 7 | IronRDP in a tab: NLA or TLS login, `DOMAIN\user`, certificate check with its own known-hosts file, desktop sized to the tab, scaling, keyboard as scancodes, mouse, remote pointer, text clipboard, view only, through SSH jump hosts. Missing: resizing with the tab, sound, drives, printers, smart cards, Kerberos, RD Gateway |
+| Open RDP in FreeRDP instead | Ásbrú | done | 7 | Per connection or folder; FreeRDP 3 (`xfreerdp3` or `sdl-freerdp3`) is an optional helper, reached through a local relay that takes the tab's route, told to accept only the certificate Hostdeck checked |
 | Generic "run this command" connection | Ásbrú | missing | 8 | |
 | Rlogin | MobaXterm | won't do | | Obsolete and unencrypted |
 | XDMCP | MobaXterm | missing | later | |
@@ -38,7 +38,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | FIDO (`sk-`) keys | Termius | partial | 3 | Only through ssh-agent: `russh` has no native support yet |
 | Kerberos / GSSAPI | | missing | later | `russh` has hooks but no mechanism |
 | Host-key check against `~/.ssh/known_hosts`, fingerprint dialog | both | done | 3 | Trust and save, or connect once; a changed key is refused with the line to remove. Host certificates aren't accepted yet |
-| Jump hosts, chained | both | partial | 3 | SSH through any number of jump hosts (saved connections or `user@host:port`); a jump host's own jump setting isn't followed. VNC goes through them too; Telnet and RDP through a gateway come later |
+| Jump hosts, chained | both | partial | 3 | SSH through any number of jump hosts (saved connections or `user@host:port`); a jump host's own jump setting isn't followed. VNC and RDP go through them too; Telnet through a gateway comes later |
 | SOCKS / HTTP proxy per connection, global default | both | partial | 3 | SOCKS5 and HTTP CONNECT, per connection or folder and a default in Preferences; no proxy logins yet; tested against fake proxies only |
 | Keepalive, keep-alive string, auto-reconnect | both | partial | 3 | Keepalive (default 30 s) and auto-reconnect done; the keep-alive string is missing |
 | Agent forwarding | both | done | 4 | Per connection or folder, off by default; tested with `ssh-add -l` through the forwarded socket |
@@ -70,7 +70,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Folder tree in a sidebar | both | done | 2 | Nested folders; add, edit, move, duplicate and delete from the right-click menu |
 | Settings inherited from the folder | Royal TS | done | 2 | Host, port, user, key, jump host, command and working folder |
 | Instant search, favourites, recently used | new | partial | 2 | Search is done (name, address, protocol, folder, tags); favourites are stored but not shown; recently used is missing |
-| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol; RDP says so until it lands |
+| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol |
 | Templates for new connections | Ásbrú | missing | 8 | |
 | Command palette | new | missing | 8 | |
 | Import `~/.ssh/config` | new | partial | 2 | Plain `Host` entries into an "SSH config" folder; `Include` and `Match` are skipped and reported |

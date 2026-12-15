@@ -49,8 +49,11 @@ pub fn port(given: u16) -> u16 {
     if given < 100 { DEFAULT_PORT + given } else { given }
 }
 
-/// The last jump host as an SSH target, reached through the ones before it.
-fn gateway(context: &Context, (target, proxy): (&Target, Option<Proxy>)) -> Result<Option<SshPlan>, String> {
+/// The last jump host as an SSH target, reached through the ones before it (also for RDP).
+pub(crate) fn gateway(
+    context: &Context,
+    (target, proxy): (&Target, Option<Proxy>),
+) -> Result<Option<SshPlan>, String> {
     let settings = target.settings;
     let mut jumps = ssh_plan::jumps(context, settings.jump.as_deref().unwrap_or_default())?;
     let Some(last) = jumps.pop() else { return Ok(None) };

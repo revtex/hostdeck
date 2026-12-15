@@ -48,11 +48,6 @@ impl Protocol {
         PROTOCOL_INFO[self.index()].1
     }
 
-    /// Whether this version of Hostdeck can open it yet.
-    pub fn is_available(self) -> bool {
-        self != Protocol::Rdp
-    }
-
     /// Its place in [`Protocol::ALL`].
     pub fn index(self) -> usize {
         Protocol::ALL.iter().position(|p| *p == self).unwrap_or(0)
@@ -135,12 +130,15 @@ pub struct Settings {
     /// Encryption for FTP: `explicit` (the default), `implicit` or `none`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ftp_security: Option<String>,
-    /// Watch only: keys and pointer aren't sent (VNC).
+    /// Watch only: keys and pointer aren't sent (VNC, RDP).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub view_only: Option<bool>,
-    /// Scale the remote screen to the tab, rather than show it at its own size (VNC).
+    /// Scale the remote screen to the tab, rather than show it at its own size (VNC, RDP).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_to_window: Option<bool>,
+    /// Show the desktop in FreeRDP's own window rather than a tab (RDP).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_in_freerdp: Option<bool>,
 }
 
 impl Settings {
@@ -169,6 +167,7 @@ impl Settings {
             ftp_security: self.ftp_security.clone().or_else(|| parent.ftp_security.clone()),
             view_only: self.view_only.or(parent.view_only),
             scale_to_window: self.scale_to_window.or(parent.scale_to_window),
+            open_in_freerdp: self.open_in_freerdp.or(parent.open_in_freerdp),
         }
     }
 }
@@ -259,8 +258,6 @@ mod tests {
         assert_eq!(Protocol::Rdp.default_port(), Some(3389));
         assert_eq!(Protocol::Local.default_port(), None);
         assert!(Protocol::ALL.iter().enumerate().all(|(i, p)| p.index() == i));
-        assert!(Protocol::Local.is_available() && Protocol::Telnet.is_available());
-        assert!(!Protocol::Rdp.is_available() && Protocol::Vnc.is_available());
     }
 
     #[test]

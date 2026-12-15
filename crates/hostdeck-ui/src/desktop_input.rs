@@ -1,4 +1,4 @@
-//! Input for a remote desktop: keys by their keysyms (GDK key values are X keysyms), pointer
+//! Input for a remote desktop: keys by their hardware codes and keysyms, pointer
 //! moves, buttons and the wheel mapped onto the remote screen, keys let go when the tab loses
 //! focus, and the local clipboard's text sent when it changes.
 
@@ -40,26 +40,30 @@ fn keys(desktop: &Rc<Desktop>) -> gtk::EventControllerKey {
     keys
 }
 
-fn key_down(desktop: &Desktop, (code, keysym): (u32, u32)) {
-    desktop.keys.borrow_mut().press((code, keysym));
-    desktop.send(Input::Key { keysym, down: true });
+fn key_down(desktop: &Desktop, key: (u32, u32)) {
+    desktop.keys.borrow_mut().press(key);
+    send_key(desktop, (key, true));
 }
 
-fn key_up(desktop: &Desktop, (code, keysym): (u32, u32)) {
-    let keysym = desktop.keys.borrow_mut().release((code, keysym));
-    desktop.send(Input::Key { keysym, down: false });
+fn key_up(desktop: &Desktop, key: (u32, u32)) {
+    let key = desktop.keys.borrow_mut().release(key);
+    send_key(desktop, (key, false));
+}
+
+fn send_key(desktop: &Desktop, ((code, keysym), down): ((u32, u32), bool)) {
+    desktop.send(Input::Key { code, keysym, down });
 }
 
 /// Lets go of every held key, so none sticks on the remote side.
 fn let_go(desktop: &Desktop) {
     let held = desktop.keys.borrow_mut().release_all();
-    held.into_iter().for_each(|keysym| desktop.send(Input::Key { keysym, down: false }));
+    held.into_iter().for_each(|key| send_key(desktop, (key, false)));
 }
 
 /// Presses and lets go of Ctrl+Alt+Delete.
 pub fn ctrl_alt_del(desktop: &Desktop) {
-    CTRL_ALT_DEL.iter().for_each(|&keysym| desktop.send(Input::Key { keysym, down: true }));
-    CTRL_ALT_DEL.iter().rev().for_each(|&keysym| desktop.send(Input::Key { keysym, down: false }));
+    CTRL_ALT_DEL.iter().for_each(|&key| send_key(desktop, (key, true)));
+    CTRL_ALT_DEL.iter().rev().for_each(|&key| send_key(desktop, (key, false)));
     focus(desktop);
 }
 

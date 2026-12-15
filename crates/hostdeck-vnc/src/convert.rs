@@ -58,7 +58,7 @@ pub fn to_server(input: Input, view_only: bool) -> Option<X11Event> {
     match input {
         Input::Clipboard(text) => Some(X11Event::CopyText(text)),
         _ if view_only => None,
-        Input::Key { keysym, down } => Some(X11Event::KeyEvent((keysym, down).into())),
+        Input::Key { keysym, down, .. } => Some(X11Event::KeyEvent((keysym, down).into())),
         Input::Pointer { x, y, buttons } => Some(X11Event::PointerEvent((x, y, buttons).into())),
     }
 }
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn watching_only_sends_no_keys_or_pointer() {
-        let key = Input::Key { keysym: 0x61, down: true };
+        let key = Input::Key { code: 38, keysym: 0x61, down: true };
         assert!(matches!(to_server(key.clone(), false), Some(X11Event::KeyEvent(_))));
         assert!(to_server(key, true).is_none());
         assert!(to_server(Input::Pointer { x: 1, y: 2, buttons: 1 }, true).is_none());

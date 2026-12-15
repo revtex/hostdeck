@@ -81,6 +81,7 @@ fn update(desktop: &Rc<Desktop>, update: Update) {
     match update {
         Update::Jpeg { rect, data } => self::jpeg(desktop, (rect, &data)),
         Update::Cursor { rect, data } => cursor(desktop, (rect, &data)),
+        Update::DefaultCursor => desktop.picture.upgrade().iter().for_each(|p| p.set_cursor(None)),
         Update::Bell => desktop.picture.upgrade().iter().for_each(|p| p.error_bell()),
         Update::Clipboard(text) => clipboard(desktop, text),
         other => {

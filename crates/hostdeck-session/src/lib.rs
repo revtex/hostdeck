@@ -5,6 +5,9 @@
 pub mod desktop;
 pub mod files;
 
+use std::future::Future;
+use std::pin::Pin;
+
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
@@ -129,6 +132,11 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> ByteStream for T {}
 
 /// A byte stream of any kind.
 pub type Stream = Box<dyn ByteStream>;
+
+/// Opens the byte stream to a desktop server (VNC, RDP), asking its questions (SSH logins)
+/// through the events; called again for each login try.
+pub type Connect =
+    Box<dyn Fn(Events) -> Pin<Box<dyn Future<Output = Result<Stream, String>> + Send>> + Send + Sync>;
 
 /// Both ends of a new session.
 pub fn pair() -> (Session, Remote) {

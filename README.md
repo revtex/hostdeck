@@ -39,6 +39,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - **Mosh** logs in with the built-in SSH, starts `mosh-server` there and hands over to your `mosh-client`. It doesn't go through jump hosts or proxies.
 - **Docker** runs `docker exec` in the container named in Host; **Kubernetes** runs `kubectl exec` in the pod named in Host, with the namespace, context and container under Kubernetes. Both start bash when the container has it, otherwise sh, unless you set a Command.
 - **VNC** shows the remote desktop in a tab, scaled to fit unless you switch Scale to the Window off (the first toolbar button does it for the open tab). Port 0–99 means a display number (5900 and up). Put SSH hosts in Jump Hosts to reach the server encrypted through them; plain VNC is unencrypted. View Only watches without sending keys or mouse, and the keyboard button sends Ctrl+Alt+Delete. The clipboard goes both ways, but only plain ASCII text survives the trip for now.
+- **RDP** shows a Windows (or xrdp) desktop in a tab, sized to the tab when it opens. Put `DOMAIN\user` in User for a domain account; leave it empty to be asked. The first time, a server whose certificate no trusted authority vouches for (most of them) shows its fingerprint to trust; a changed certificate is refused, and the message says which line of `known_rdp_hosts` to remove if the change is expected. Jump hosts, scaling, View Only, Ctrl+Alt+Delete and the clipboard work as for VNC, with any clipboard text. Switch on Open in FreeRDP's Own Window for what the tab can't do yet (sound, drives, printers); FreeRDP then connects the same way, and closing the tab closes its window.
 - **FTP** opens in the Files page instead of a tab. Encryption is FTPS with explicit TLS unless you choose implicit TLS or none; the server's certificate must be trusted by this computer.
 
 ### Files and tunnels
@@ -64,7 +65,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 
 ## Helper programs
 
-Hostdeck has SSH, SFTP, FTP, Telnet, serial and VNC built in, with RDP to come. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
+Hostdeck has SSH, SFTP, FTP, Telnet, serial, VNC and RDP built in. These optional programs add more. Without one, only the feature that needs it is turned off, with a message saying what to install.
 
 | Program | Needed for | Status |
 | --- | --- | --- |
@@ -73,7 +74,7 @@ Hostdeck has SSH, SFTP, FTP, Telnet, serial and VNC built in, with RDP to come. 
 | `mosh-client` | Mosh connections | done |
 | `docker` | Docker container terminals | done |
 | `kubectl` | Kubernetes pod terminals | done |
-| `xfreerdp` (FreeRDP 3, X11) | "Open in FreeRDP" for RDP features the built-in client lacks | planned |
+| `xfreerdp3` or `sdl-freerdp3` (FreeRDP 3, in the freerdp package) | Open in FreeRDP's Own Window, for RDP features the tab lacks | done |
 
 ## Development
 

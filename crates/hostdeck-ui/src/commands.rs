@@ -47,9 +47,7 @@ pub fn quick_connect(ui: &Rc<Ui>) {
         Ok(connection) => {
             let spec = spec_for(&connection, &connection.settings);
             tabs::open(ui, &spec);
-            if spec.protocol.is_available() {
-                ui.quick.set_text("");
-            }
+            ui.quick.set_text("");
         }
         Err(e) => ui.toast(&capitalised(&e.to_string())),
     }
