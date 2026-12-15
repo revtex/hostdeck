@@ -36,7 +36,7 @@ pub fn scrolled(body: &gtk::Box) -> gtk::Widget {
     body.set_margin_bottom(24);
     body.set_margin_start(18);
     body.set_margin_end(18);
-    let clamp = adw::Clamp::builder().maximum_size(680).child(body).build();
+    let clamp = adw::Clamp::builder().maximum_size(crate::sizing::grown(680)).child(body).build();
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).build().upcast()
 }
 

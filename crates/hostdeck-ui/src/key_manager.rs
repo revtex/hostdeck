@@ -51,8 +51,8 @@ fn build(ui: &Rc<Ui>) -> Rc<KeyManager> {
     let sidebar = adw::NavigationPage::builder().title("SSH Keys").tag("keys").child(&list.widget).build();
     sidebar.add_css_class("key-sidebar");
     let split = adw::NavigationSplitView::builder().sidebar(&sidebar).content(&content).build();
-    split.set_min_sidebar_width(260.0);
-    split.set_max_sidebar_width(300.0);
+    split.set_min_sidebar_width(f64::from(crate::sizing::grown(260)));
+    split.set_max_sidebar_width(f64::from(crate::sizing::grown(300)));
     let dialog = window(&split);
     let manager = Rc::new(KeyManager {
         ui: Rc::downgrade(ui),

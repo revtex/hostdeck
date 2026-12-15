@@ -15,13 +15,27 @@ pub fn main_window((width, height): (i32, i32)) -> (i32, i32) {
     (share(width, 0.8, least_width, width.max(1)), share(height, 0.85, least_height, height.max(1)))
 }
 
+/// How much bigger than [`BASE_WINDOW`] a `window` of this size is, from 1 to 1.6: what
+/// dialogs, the widths inside them and the sidebar grow by. A window not shown yet counts as 1.
+pub fn growth((width, height): (i32, i32)) -> f64 {
+    if width <= 0 || height <= 0 {
+        return 1.0;
+    }
+    let part = |now: i32, base: i32| f64::from(now) / f64::from(base);
+    part(width, BASE_WINDOW.0).min(part(height, BASE_WINDOW.1)).clamp(1.0, MOST_GROWTH)
+}
+
+/// `size` grown by `factor`, in whole pixels.
+pub fn grown(size: i32, factor: f64) -> i32 {
+    (f64::from(size) * factor).round() as i32
+}
+
 /// A dialog's size in a `window` of this size, for a dialog made `base` big for
 /// [`BASE_WINDOW`]: it grows as the window does (up to 1.6 times) and stays within 90% of it.
 /// A window not shown yet (no size) counts as [`BASE_WINDOW`].
 pub fn dialog((width, height): (i32, i32), window: (i32, i32)) -> (i32, i32) {
     let window = if window.0 > 0 && window.1 > 0 { window } else { BASE_WINDOW };
-    let growth = |now: i32, base: i32| f64::from(now) / f64::from(base);
-    let factor = growth(window.0, BASE_WINDOW.0).min(growth(window.1, BASE_WINDOW.1)).clamp(1.0, MOST_GROWTH);
+    let factor = growth(window);
     let fit =
         |size: i32, room: i32| ((f64::from(size) * factor) as i32).min((f64::from(room) * 0.9) as i32).max(1);
     (fit(width, window.0), fit(height, window.1))
@@ -46,5 +60,8 @@ mod tests {
         assert_eq!(dialog((560, 460), (4000, 3000)), (896, 736));
         assert_eq!(dialog((960, 640), (900, 600)), (810, 540));
         assert_eq!(dialog((560, 460), (0, 0)), (560, 460));
+        assert_eq!(growth((1536, 918)), 918.0 / 760.0);
+        assert_eq!(growth((0, 0)), 1.0);
+        assert_eq!(grown(600, growth((4000, 3000))), 960);
     }
 }

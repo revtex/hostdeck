@@ -79,10 +79,10 @@ fn parts(app: &adw::Application) -> Parts {
     let area = TabArea::new(&tabs);
     let menus = Menus::default();
     let find = TerminalFind::build();
-    let split_view = adw::OverlaySplitView::builder()
-        .sidebar(&sidebar_pages(&sidebar, &files))
-        .content(&content(&quick, (&area, &menus, &find.bar)))
-        .build();
+    let split_view = crate::sizing::split_view(
+        &sidebar_pages(&sidebar, &files),
+        &content(&quick, (&area, &menus, &find.bar)),
+    );
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&split_view));
     let window = main_window(app, &toasts);

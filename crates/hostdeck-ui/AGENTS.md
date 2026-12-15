@@ -15,7 +15,7 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - `src/keyring.rs`: saving and forgetting secrets (keyring or vault) from the window, with a toast on failure.
 - `src/vault_ui.rs`: asking for the vault's master password when a saved one is needed (one question for every connection waiting) and for a new master password, twice (tested).
 - `src/keygen_dialog.rs`: Generate SSH Key (from SSH Keys or the palette): type, comment, passphrase twice, file; the new public key to copy; `show_then` refills the SSH Keys window.
-- `src/sizing.rs`: the main window's starting size from the screen, and each dialog shown on it grown once with the window (alerts excepted).
+- `src/sizing.rs`: the main window's starting size from the screen and its sidebar widened to match; each dialog shown on it grown once with the window (alerts excepted), along with every width limit (`adw::Clamp`) inside it; `grown(size)` for widths in panes built later.
 - SSH Keys (main menu), a two-pane `adw::Dialog` with its own toasts (`Ui::dialog_toasts`):
   - `src/key_manager.rs`: the window (one header bar with Generate and Import, a split view, one pane with Back when narrow; Escape clears the search, then closes); it keeps itself until closed, and its buttons reach it weakly; `fill` reads keys and connections again, keeping the chosen key.
   - `src/key_entries.rs`: what it lists (`gather`): keys in the SSH folder, keys used from elsewhere, key files not found; each with its users, concerns, filters and search text; `matching` for a missing one.

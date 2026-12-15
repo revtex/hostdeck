@@ -1,9 +1,9 @@
 //! Starting sizes: the main window takes most of the screen, and each dialog shown on it grows
-//! with it, once, from the size it was made with (`hostdeck_core::sizes`). Alerts size
-//! themselves and are left alone.
+//! with it, once, from the size it was made with, along with the width limits inside it
+//! (`hostdeck_core::sizes`). Alerts size themselves and are left alone.
 
 use adw::prelude::*;
-use gtk::gdk;
+use gtk::{gdk, gio};
 use hostdeck_core::sizes::{self, BASE_WINDOW};
 
 /// Marks a dialog already grown, so one shown again under a closed alert isn't grown twice.
@@ -18,7 +18,29 @@ pub fn main_window() -> (i32, i32) {
     screen.map_or(BASE_WINDOW, |area| sizes::main_window((area.width(), area.height())))
 }
 
-/// Grows each dialog shown on `window` to its size.
+/// How much bigger than the base the main window is now (1 when there is none yet), for
+/// widths in panes built after their dialog showed.
+pub fn growth() -> f64 {
+    let app = gio::Application::default().and_downcast::<gtk::Application>();
+    let window = app.and_then(|app| app.active_window());
+    window.map_or(1.0, |window| sizes::growth((window.width(), window.height())))
+}
+
+/// `size` grown with the main window.
+pub fn grown(size: i32) -> i32 {
+    sizes::grown(size, growth())
+}
+
+/// The main window's split view, its sidebar widened as much as the window's starting size grew.
+pub fn split_view(sidebar: &adw::ToolbarView, content: &adw::ToolbarView) -> adw::OverlaySplitView {
+    let split = adw::OverlaySplitView::builder().sidebar(sidebar).content(content).build();
+    let growth = sizes::growth(main_window());
+    split.set_max_sidebar_width(split.max_sidebar_width() * growth);
+    split.set_min_sidebar_width(split.min_sidebar_width() * growth);
+    split
+}
+
+/// Grows each dialog shown on `window`, and the widths inside it, once.
 pub fn follow_dialogs(window: &adw::ApplicationWindow) {
     window.connect_visible_dialog_notify(|window| {
         let Some(dialog) = window.visible_dialog() else { return };
@@ -26,7 +48,9 @@ pub fn follow_dialogs(window: &adw::ApplicationWindow) {
             return;
         }
         dialog.add_css_class(GROWN);
-        grow(&dialog, (window.width(), window.height()));
+        let size = (window.width(), window.height());
+        grow(&dialog, size);
+        grow_clamps(dialog.upcast_ref(), sizes::growth(size));
     });
 }
 
@@ -37,4 +61,15 @@ fn grow(dialog: &adw::Dialog, window: (i32, i32)) {
     let (width, height) = sizes::dialog(base, window);
     (made.0 > 0).then(|| dialog.set_content_width(width));
     (made.1 > 0).then(|| dialog.set_content_height(height));
+}
+
+/// Widens every width limit under `widget` (the ones libadwaita puts in preferences and
+/// status pages too), so the contents fill the grown dialog as they filled the first one.
+fn grow_clamps(widget: &gtk::Widget, factor: f64) {
+    if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
+        clamp.set_maximum_size(sizes::grown(clamp.maximum_size(), factor));
+        clamp.set_tightening_threshold(sizes::grown(clamp.tightening_threshold(), factor));
+    }
+    let children = std::iter::successors(widget.first_child(), |child| child.next_sibling());
+    children.for_each(|child| grow_clamps(&child, factor));
 }
