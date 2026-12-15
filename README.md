@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="docs/guide.md">User guide</a> ·
+  <a href="https://github.com/revtex/hostdeck/wiki">User guide</a> ·
   <a href="CHANGELOG.md">What's new</a> ·
   <a href="https://github.com/revtex/hostdeck/issues">Report a problem</a>
 </p>
@@ -85,7 +85,7 @@ If you've used MobaXterm on Windows, or Ásbrú or Remmina on Linux, the idea wi
 - shared folders, so a team can keep its connections in git
 - Wake-on-LAN, session logs and templates
 
-The [user guide](docs/guide.md) explains how each of these works.
+The [user guide](https://github.com/revtex/hostdeck/wiki) explains how each of these works, step by step.
 
 ## Install
 
