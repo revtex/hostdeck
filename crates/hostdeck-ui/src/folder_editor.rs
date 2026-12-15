@@ -9,7 +9,7 @@ use hostdeck_core::tree::{FolderPath, Tree, TreeError};
 
 use crate::form;
 use crate::items::folder_label;
-use crate::settings_form::SettingsForm;
+use crate::settings_form::{Context, SettingsForm};
 use crate::ui::Ui;
 
 /// Which folder the dialog edits.
@@ -37,6 +37,7 @@ pub fn edit(ui: &Rc<Ui>, target: Target) {
     general.add(&fields.name);
     general.add(&fields.parent);
     page.add(&general);
+    follow_parent(ui, &fields);
     for group in fields.form.groups("Connections in this folder use these unless they set their own.") {
         page.add(&group);
     }
@@ -46,6 +47,16 @@ pub fn edit(ui: &Rc<Ui>, target: Target) {
     let dialog = form::dialog(title, &page, move || weak.upgrade().map_or(Ok(()), |ui| save(&ui, &f)));
     dialog.present(Some(&ui.window));
     fields.name.grab_focus();
+}
+
+/// Keeps the form's inherited settings those of the folder it will sit in.
+fn follow_parent(ui: &Rc<Ui>, fields: &Rc<Fields>) {
+    let (weak_ui, weak) = (Rc::downgrade(ui), Rc::downgrade(fields));
+    fields.parent.connect_selected_notify(move |row| {
+        let (Some(ui), Some(fields)) = (weak_ui.upgrade(), weak.upgrade()) else { return };
+        let parent = fields.parents.get(row.selected() as usize).cloned().unwrap_or_default();
+        fields.form.set_inherited(ui.state.borrow().tree.resolve(&parent, &Settings::default()));
+    });
 }
 
 fn fields(ui: &Ui, target: &Target) -> Option<Fields> {
@@ -71,10 +82,7 @@ fn fields(ui: &Ui, target: &Target) -> Option<Fields> {
         name,
         parent: parent_row,
         parents,
-        form: SettingsForm::new(
-            &settings,
-            (&state.profiles, &state.macros, &crate::key_picker::known(&state)),
-        ),
+        form: SettingsForm::new(&settings, &Context::of(&state, &parent)),
     })
 }
 

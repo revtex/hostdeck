@@ -40,6 +40,41 @@ pub fn apply(settings: &Settings, profiles: &[CredentialProfile]) -> Settings {
     }
 }
 
+/// Where a connection's key file comes from when it connects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeySource {
+    /// It sets one itself.
+    Own,
+    /// A folder it sits in sets this one.
+    Folder(String),
+    /// Its credential profile, by name, sets this one.
+    Profile { name: String, file: String },
+    /// None is set: the SSH agent and the default keys are tried.
+    Default,
+}
+
+/// The key source for `own` settings inside folders whose settings, merged, are `inherited`,
+/// in the order a login takes them: its own, a folder's, then the profile's (its own or a
+/// folder's profile).
+pub fn key_source((own, inherited): (&Settings, &Settings), profiles: &[CredentialProfile]) -> KeySource {
+    if own.identity_file.is_some() {
+        return KeySource::Own;
+    }
+    if let Some(file) = &inherited.identity_file {
+        return KeySource::Folder(file.clone());
+    }
+    let named = Settings {
+        credentials: own.credentials.clone().or(inherited.credentials.clone()),
+        ..Settings::default()
+    };
+    match find(profiles, &named) {
+        Some(CredentialProfile { name, identity_file: Some(file), .. }) => {
+            KeySource::Profile { name: name.clone(), file: file.clone() }
+        }
+        _ => KeySource::Default,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,5 +102,22 @@ mod tests {
         assert_eq!(apply(&unknown, &[profile()]), unknown);
         assert_eq!(apply(&Settings::default(), &[profile()]), Settings::default());
         assert!(find(&[profile()], &unknown).is_none());
+    }
+
+    #[test]
+    fn keys_come_from_the_connection_then_folders_then_the_profile() {
+        let with_profile = Settings { credentials: Some("p1".into()), ..Settings::default() };
+        let folder_key = Settings { identity_file: Some("~/.ssh/web".into()), ..Settings::default() };
+        let own_key = Settings { identity_file: Some("~/.ssh/me".into()), ..with_profile.clone() };
+        let none = Settings::default();
+        assert_eq!(key_source((&own_key, &folder_key), &[profile()]), KeySource::Own);
+        assert_eq!(
+            key_source((&with_profile, &folder_key), &[profile()]),
+            KeySource::Folder("~/.ssh/web".into())
+        );
+        let from_profile = KeySource::Profile { name: "Ops".into(), file: "~/.ssh/ops".into() };
+        assert_eq!(key_source((&with_profile, &none), &[profile()]), from_profile);
+        assert_eq!(key_source((&none, &with_profile), &[profile()]), from_profile);
+        assert_eq!(key_source((&none, &none), &[profile()]), KeySource::Default);
     }
 }

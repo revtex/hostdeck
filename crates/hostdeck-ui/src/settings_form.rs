@@ -2,6 +2,9 @@
 //! setting") means "inherit from the folder". A connection's dialog shows only the groups its
 //! protocol uses; a folder's shows them all.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 
 use hostdeck_core::automation::Macro;
@@ -11,8 +14,9 @@ use hostdeck_core::proxy;
 
 use crate::automation_rows::AutomationRows;
 use crate::form::{combo, entry, group, parse_port, parse_seconds, text};
-use crate::key_picker::{KeyPicker, Known};
+use crate::key_picker::{KeyNote, KeyPicker, Known};
 use crate::protocol_rows::{self, ProtocolRows};
+use crate::state::State;
 
 /// The first choice of a drop-down that can inherit from the folder.
 const NONE: &str = "None (or the folder\u{2019}s)";
@@ -29,6 +33,8 @@ pub struct SettingsForm {
     /// The profile id behind each choice of `credentials`; the first is "none".
     profile_ids: Vec<Option<String>>,
     identity_file: KeyPicker,
+    /// Which key a login will use, under the key row.
+    key_note: Rc<KeyNote>,
     jump: adw::EntryRow,
     proxy: adw::EntryRow,
     keepalive: adw::EntryRow,
@@ -45,17 +51,36 @@ pub struct SettingsForm {
     ports: gtk::MenuButton,
 }
 
+/// What the form offers and inherits: profiles, macros, known keys, and the folders' settings.
+pub struct Context<'a> {
+    pub profiles: &'a [CredentialProfile],
+    pub macros: &'a [Macro],
+    pub keys: Known,
+    pub inherited: Settings,
+}
+
+impl Context<'_> {
+    /// The context inside the folder at `folder`.
+    pub fn of<'a>(state: &'a State, folder: &[String]) -> Context<'a> {
+        Context {
+            profiles: &state.profiles,
+            macros: &state.macros,
+            keys: crate::key_picker::known(state),
+            inherited: state.tree.resolve(folder, &Settings::default()),
+        }
+    }
+}
+
 impl SettingsForm {
-    pub fn new(
-        s: &Settings,
-        (profiles, macros, keys): (&[CredentialProfile], &[Macro], &Known),
-    ) -> SettingsForm {
-        let (credentials, profile_ids) = profile_row(s.credentials.as_deref(), profiles);
+    pub fn new(s: &Settings, context: &Context) -> SettingsForm {
+        let (credentials, profile_ids) = profile_row(s.credentials.as_deref(), context.profiles);
+        let (identity_file, key_note) = key_rows(s, (context, (&credentials, &profile_ids)));
         SettingsForm {
             host: entry("Host", s.host.as_deref()),
             port: entry("Port", s.port.map(|p| p.to_string()).as_deref()),
             user: entry("User", s.user.as_deref()),
-            identity_file: KeyPicker::new(("Private Key File", NONE), s.identity_file.as_deref(), keys),
+            identity_file,
+            key_note,
             jump: entry("Jump Hosts (names or user@host, comma-separated)", s.jump.as_deref()),
             proxy: entry("Proxy (socks5://host:port, http://host:port or none)", s.proxy.as_deref()),
             keepalive: entry("Keepalive Seconds (0 for off)", s.keepalive.map(|k| k.to_string()).as_deref()),
@@ -68,11 +93,17 @@ impl SettingsForm {
             command: entry("Command", s.command.as_deref()),
             working_dir: entry("Start Folder", s.working_dir.as_deref()),
             extra: ProtocolRows::new(s),
-            automation: AutomationRows::new(s, macros),
+            automation: AutomationRows::new(s, context.macros),
             ports: protocol_rows::port_picker(),
             credentials,
             profile_ids,
         }
+    }
+
+    /// Uses `settings` as what the folders around it set, after a move to another folder.
+    pub fn set_inherited(&self, settings: Settings) {
+        self.key_note.inherited.replace(settings);
+        self.key_note.show();
     }
 
     /// The groups to add to a page, each named after its section.
@@ -141,6 +172,21 @@ impl SettingsForm {
         self.automation.read_into(&mut settings)?;
         Ok(settings)
     }
+}
+
+/// The key row and the note under it, which follows the key and profile rows.
+fn key_rows(
+    s: &Settings,
+    (context, (credentials, ids)): (&Context, (&adw::ComboRow, &[Option<String>])),
+) -> (KeyPicker, Rc<KeyNote>) {
+    let picker = KeyPicker::new(("Private Key File", NONE), s.identity_file.as_deref(), &context.keys);
+    let note = KeyNote::follow(KeyNote {
+        picker: picker.clone(),
+        profile: (credentials.clone(), ids.to_vec()),
+        profiles: context.profiles.to_vec(),
+        inherited: RefCell::new(context.inherited.clone()),
+    });
+    (picker, note)
 }
 
 /// The credential profile drop-down, with "none" first, and the id behind each choice.

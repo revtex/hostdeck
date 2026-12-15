@@ -8,7 +8,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
+use hostdeck_core::credentials::{CredentialProfile, KeySource, key_source};
 use hostdeck_core::key_choices::{KeyChoice, key_choices};
+use hostdeck_core::model::Settings;
 use hostdeck_core::{key_usage, naming};
 
 use crate::key_manager::short;
@@ -48,6 +50,7 @@ fn expand(path: &str) -> String {
     naming::expand_home(path).to_string_lossy().into_owned()
 }
 
+#[derive(Clone)]
 pub struct KeyPicker {
     pub row: adw::ComboRow,
     values: Values,
@@ -105,4 +108,52 @@ fn add(row: &adw::ComboRow, values: &Values, value: &str) {
         at
     });
     row.set_selected(at as u32);
+}
+
+/// The line under a connection's or folder's key row that says which key a login will use
+/// when the row sets none: a folder's, the credential profile's, or the defaults.
+pub struct KeyNote {
+    pub picker: KeyPicker,
+    /// The profile row and the profile id behind each of its choices.
+    pub profile: (adw::ComboRow, Vec<Option<String>>),
+    pub profiles: Vec<CredentialProfile>,
+    /// What the folders around it set, merged.
+    pub inherited: RefCell<Settings>,
+}
+
+impl KeyNote {
+    /// Shows the note now and whenever the key or the profile changes.
+    pub fn follow(note: KeyNote) -> Rc<KeyNote> {
+        let note = Rc::new(note);
+        for row in [&note.picker.row, &note.profile.0] {
+            let weak = Rc::downgrade(&note);
+            row.connect_selected_notify(move |_| _ = weak.upgrade().map(|note| note.show()));
+        }
+        // One line, shortened in the middle, so a long path doesn't squeeze the choice.
+        note.picker.row.set_subtitle_lines(1);
+        note.show();
+        note
+    }
+
+    pub fn show(&self) {
+        let (row, ids) = &self.profile;
+        let credentials = ids.get(row.selected() as usize).cloned().flatten();
+        let own = Settings { identity_file: self.picker.value(), credentials, ..Settings::default() };
+        let source = key_source((&own, &self.inherited.borrow()), &self.profiles);
+        self.picker.row.set_subtitle(&note_text(&source));
+    }
+}
+
+/// A key file as the note shows it: home as `~`.
+fn shown(file: &str) -> String {
+    short(Path::new(&expand(file)))
+}
+
+fn note_text(source: &KeySource) -> String {
+    match source {
+        KeySource::Own => String::new(),
+        KeySource::Folder(file) => format!("Inherited from a folder: {}", shown(file)),
+        KeySource::Profile { name, file } => format!("From profile \u{201c}{name}\u{201d}: {}", shown(file)),
+        KeySource::Default => "Not set: logins try your SSH agent, then the default keys".into(),
+    }
 }

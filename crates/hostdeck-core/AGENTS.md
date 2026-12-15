@@ -12,7 +12,7 @@ The pure logic every other crate shares: names, folders, test-run detection, the
 - `src/tree.rs`: `Tree`, the folder tree: find, add, move (a shared folder stays at the top), rename and remove folders and connections, and resolve a connection's inherited settings, and `named()`, a connection by name or `Folder/Name` path.
 - `src/tunnel.rs`: `Tunnel` (local, remote or dynamic; listen and target addresses), their parsers, and the saved tunnels across the tree (`all`, `owners`, `put`, `remove`).
 - `src/remote_path.rs`: paths on the server (`join`, `parent`, `name`, `check_name`) and `from_uri` for the folder a shell reports (OSC 7).
-- `src/credentials.rs`: `CredentialProfile` (name, user, key file; never a password) and how a profile fills a connection's gaps.
+- `src/credentials.rs`: `CredentialProfile` (name, user, key file; never a password) and how a profile fills a connection's gaps; `key_source`, where a connection's key comes from (its own, a folder's, the profile's, or the defaults, in that order; tested).
 - `src/proxy.rs`: `parse()` for proxy addresses (`socks5://`, `http://`, `none`).
 - `src/ssh_plan.rs`: `plan()` turns resolved settings into an `SshPlan`: jump hosts, target, proxy, keepalive, reconnect, and each hop's keyring key, X11 and agent forwarding; the keyring key names; `endpoint()`, a login's host, port, user and keyring key (FTP uses it too).
 - `src/term_plan.rs`: `TelnetPlan` and `SerialPlan` (speed, line format such as `8N1`, flow control and its choices) from settings.

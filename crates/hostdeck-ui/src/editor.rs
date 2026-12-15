@@ -10,7 +10,7 @@ use hostdeck_core::tree::FolderPath;
 
 use crate::form;
 use crate::items::folder_label;
-use crate::settings_form::SettingsForm;
+use crate::settings_form::{Context, SettingsForm};
 use crate::ui::Ui;
 
 /// Which connection the dialog edits.
@@ -51,6 +51,7 @@ pub fn edit(ui: &Rc<Ui>, target: Target) {
     let groups = fields.form.groups("Leave a row empty to use the folder's setting.");
     groups.iter().for_each(|group| page.add(group));
     follow_protocol(&fields, groups);
+    follow_folder(ui, &fields);
     let weak = Rc::downgrade(ui);
     let f = fields.clone();
     let dialog = form::dialog(title, &page, move || weak.upgrade().map_or(Ok(()), |ui| save(&ui, &f)));
@@ -113,7 +114,7 @@ fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
     Fields {
         name: form::entry("Name", Some(&base.name)),
         tags: form::entry("Tags (comma-separated)", Some(&base.tags.join(", "))),
-        form: form_for(&base.settings, &ui.state.borrow()),
+        form: SettingsForm::new(&base.settings, &Context::of(&ui.state.borrow(), folder)),
         protocol,
         folder: folder_row,
         folders,
@@ -122,8 +123,15 @@ fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
     }
 }
 
-fn form_for(settings: &hostdeck_core::model::Settings, state: &crate::state::State) -> SettingsForm {
-    SettingsForm::new(settings, (&state.profiles, &state.macros, &crate::key_picker::known(state)))
+/// Keeps the form's inherited settings those of the folder chosen.
+fn follow_folder(ui: &Rc<Ui>, fields: &Rc<Fields>) {
+    let (weak_ui, weak) = (Rc::downgrade(ui), Rc::downgrade(fields));
+    fields.folder.connect_selected_notify(move |row| {
+        let (Some(ui), Some(fields)) = (weak_ui.upgrade(), weak.upgrade()) else { return };
+        let folder = fields.folders.get(row.selected() as usize).cloned().unwrap_or_default();
+        let inherited = ui.state.borrow().tree.resolve(&folder, &Default::default());
+        fields.form.set_inherited(inherited);
+    });
 }
 
 fn general_group(fields: &Fields) -> adw::PreferencesGroup {
