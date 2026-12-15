@@ -47,13 +47,12 @@ fn build(ui: &Rc<Ui>) -> Rc<KeyManager> {
     let list = KeyList::new();
     let content = adw::NavigationPage::builder().title("Key").tag("key").build();
     let detail = adw::ToolbarView::new();
-    detail.add_top_bar(&adw::HeaderBar::new());
     content.set_child(Some(&detail));
-    let sidebar =
-        adw::NavigationPage::builder().title("SSH Keys").tag("keys").child(&list_pane(&list)).build();
+    let sidebar = adw::NavigationPage::builder().title("SSH Keys").tag("keys").child(&list.widget).build();
+    sidebar.add_css_class("key-sidebar");
     let split = adw::NavigationSplitView::builder().sidebar(&sidebar).content(&content).build();
-    split.set_min_sidebar_width(270.0);
-    split.set_max_sidebar_width(340.0);
+    split.set_min_sidebar_width(260.0);
+    split.set_max_sidebar_width(300.0);
     let dialog = window(&split);
     let manager = Rc::new(KeyManager {
         ui: Rc::downgrade(ui),
@@ -69,8 +68,11 @@ fn build(ui: &Rc<Ui>) -> Rc<KeyManager> {
 }
 
 fn window(split: &adw::NavigationSplitView) -> adw::Dialog {
+    let frame = adw::ToolbarView::new();
+    frame.add_top_bar(&header(split));
+    frame.set_content(Some(split));
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(split));
+    toasts.set_child(Some(&frame));
     let dialog = adw::Dialog::builder()
         .title("SSH Keys")
         .content_width(960)
@@ -90,22 +92,42 @@ fn window(split: &adw::NavigationSplitView) -> adw::Dialog {
     dialog
 }
 
-/// The list under a header bar with the add menu.
-fn list_pane(list: &KeyList) -> adw::ToolbarView {
-    let menu = gio::Menu::new();
-    menu.append(Some("Generate Key\u{2026}"), Some("keys.generate"));
-    menu.append(Some("Import Key File\u{2026}"), Some("keys.import"));
-    let add = gtk::MenuButton::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text("Add a Key")
-        .menu_model(&menu)
-        .build();
+/// One bar across both panes: the title, Generate and Import, and (in a narrow window, on a
+/// key's page) Back.
+fn header(split: &adw::NavigationSplitView) -> adw::HeaderBar {
     let header = adw::HeaderBar::new();
-    header.pack_start(&add);
-    let pane = adw::ToolbarView::new();
-    pane.add_top_bar(&header);
-    pane.set_content(Some(&list.widget));
-    pane
+    let title = gtk::Box::builder().spacing(8).build();
+    title.append(&gtk::Image::from_icon_name("dialog-password-symbolic"));
+    title.append(&gtk::Label::builder().label("SSH Keys").css_classes(["title"]).build());
+    header.set_title_widget(Some(&title));
+    header.pack_start(&back_button(split));
+    let add = [
+        ("Import\u{2026}", "document-open-symbolic", "keys.import"),
+        ("Generate\u{2026}", "list-add-symbolic", "keys.generate"),
+    ];
+    for (label, icon, action) in add {
+        let content = adw::ButtonContent::builder().label(label).icon_name(icon).build();
+        header.pack_end(&gtk::Button::builder().child(&content).action_name(action).build());
+    }
+    header
+}
+
+/// Back to the list, shown only when the window is narrow and shows a key.
+fn back_button(split: &adw::NavigationSplitView) -> gtk::Button {
+    let back =
+        gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Back").visible(false).build();
+    let weak = split.downgrade();
+    back.connect_clicked(move |_| {
+        weak.upgrade().inspect(|split| split.set_show_content(false));
+    });
+    let follow = back.downgrade();
+    let update = move |split: &adw::NavigationSplitView| {
+        follow.upgrade().inspect(|back| back.set_visible(split.is_collapsed() && split.shows_content()));
+    };
+    let again = update.clone();
+    split.connect_collapsed_notify(update);
+    split.connect_show_content_notify(again);
+    back
 }
 
 /// The add menu's actions, and the detail pane following the list.
@@ -120,6 +142,12 @@ fn wire(manager: &Rc<KeyManager>) {
         actions.add_action(&action);
     }
     manager.dialog.insert_action_group("keys", Some(&actions));
+    // Escape clears the search, then closes the window, as it would without the search.
+    let dialog = manager.dialog.downgrade();
+    manager.list.search.connect_stop_search(move |search| match search.text().is_empty() {
+        true => _ = dialog.upgrade().map(|dialog| dialog.close()),
+        false => search.set_text(""),
+    });
     let weak = Rc::downgrade(manager);
     manager.list.connect_chosen(move |entry| {
         weak.upgrade().inspect(|manager| manager.show_entry(entry));
@@ -169,7 +197,7 @@ impl KeyManager {
     fn show_entry(self: &Rc<Self>, entry: Option<Rc<Entry>>) {
         let none = self.entries.borrow().is_empty();
         let (title, page) = match entry {
-            Some(entry) => (entry.name().to_string(), crate::key_detail::page(self, &entry)),
+            Some(entry) => (entry.label(), crate::key_detail::page(self, &entry)),
             None if none => (String::new(), crate::key_pages::empty()),
             None => (String::new(), crate::key_pages::nothing_chosen()),
         };

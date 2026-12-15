@@ -59,12 +59,12 @@ pub fn bind(item: &glib::Object) {
     let (text, class) = badge(&entry);
     parts.badge.set_property("label", text);
     parts.badge.set_css_classes(&["key-badge", class]);
-    parts.name.set_property("label", entry.name());
+    parts.name.set_property("label", entry.label());
     parts.meta.set_property("label", meta(&entry));
     parts.lock.set_visible(entry.key.as_ref().is_some_and(|key| key.encrypted));
     parts.alert.set_visible(entry.needs_attention());
     let warning = if entry.needs_attention() { ", needs attention" } else { "" };
-    item.set_accessible_label(&format!("{}, {}{warning}", entry.name(), meta(&entry)));
+    item.set_accessible_label(&format!("{}, {}{warning}", entry.label(), meta(&entry)));
 }
 
 fn entry_of(object: Option<glib::Object>) -> Option<Rc<Entry>> {
@@ -73,22 +73,17 @@ fn entry_of(object: Option<glib::Object>) -> Option<Rc<Entry>> {
     Some(entry)
 }
 
-/// The badge's letters and its colour class: new key types, weak ones, missing files.
+/// The badge's letters and its colour class: by key type, or weak, or a missing file.
 pub fn badge(entry: &Entry) -> (&'static str, &'static str) {
     let Some(key) = &entry.key else { return ("?", "missing") };
     let weak = entry.concerns.iter().any(|c| matches!(c, Concern::ShortRsa(_) | Concern::Dsa));
-    let algorithm = key.algorithm.as_str();
-    let modern = algorithm == "ssh-ed25519" || algorithm.starts_with("sk-");
-    (
-        letters(algorithm),
-        if weak {
-            "weak"
-        } else if modern {
-            "modern"
-        } else {
-            "plain"
-        },
-    )
+    let letters = letters(&key.algorithm);
+    let family = match letters {
+        "ED" | "SK" => "ed",
+        "EC" => "ec",
+        _ => "plain",
+    };
+    (letters, if weak { "weak" } else { family })
 }
 
 fn letters(algorithm: &str) -> &'static str {
@@ -119,8 +114,11 @@ pub fn usage(entry: &Entry) -> String {
 
 pub fn setup_header(header: &glib::Object) {
     let Some(header) = header.downcast_ref::<gtk::ListHeader>() else { return };
-    let title =
-        gtk::Label::builder().xalign(0.0).css_classes(["heading", "dim-label", "key-section"]).build();
+    let title = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .css_classes(["heading", "dim-label", "key-section"])
+        .build();
     header.set_child(Some(&title));
 }
 
@@ -128,6 +126,6 @@ pub fn bind_header(header: &glib::Object) {
     let Some(header) = header.downcast_ref::<gtk::ListHeader>() else { return };
     let title = header.child().and_downcast::<gtk::Label>();
     if let (Some(title), Some(entry)) = (title, entry_of(header.item())) {
-        title.set_label(entry.group.title());
+        title.set_label(&entry.group.title());
     }
 }

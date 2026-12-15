@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hostdeck starts at most of the screen's size (never smaller than 1200×760), and its dialogs grow with the window instead of keeping one small size.
 - Inside a terminal or remote desktop, F9 now goes to the program (htop's Kill, Midnight Commander's menu); Ctrl+F9 shows or hides the sidebar anywhere.
 - The menu entry and icon are named after the app id, `io.github.revtex.Hostdeck`, so desktops match the window to its menu entry on Wayland as well as X11.
 - The Files page says "Folder" or "Link" under those entries' names.

@@ -33,7 +33,11 @@ impl KeyList {
         let selection = gtk::SingleSelection::new(Some(sections(&store, &filter)));
         let view = list_view(&selection);
         let stack = gtk::Stack::new();
-        let scrolled = gtk::ScrolledWindow::builder().child(&view).vexpand(true).build();
+        let scrolled = gtk::ScrolledWindow::builder()
+            .child(&view)
+            .vexpand(true)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .build();
         stack.add_named(&scrolled, Some("list"));
         stack.add_named(&no_matches(), Some("none"));
         let chips = FILTERS.iter().map(|(_, label)| chip(label)).collect();
@@ -47,8 +51,7 @@ impl KeyList {
     }
 
     fn lay_out(&self) {
-        let chips =
-            gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).build();
+        let chips = adw::WrapBox::builder().child_spacing(6).line_spacing(6).build();
         chips.add_css_class("key-filters");
         self.chips.iter().for_each(|chip| chips.append(chip));
         self.chips.iter().skip(1).for_each(|chip| chip.set_group(self.chips.first()));
@@ -91,9 +94,19 @@ impl KeyList {
             chip.set_label(&format!("{label} {count}"));
         }
         self.stack.set_visible_child_name(if self.selection.n_items() == 0 { "none" } else { "list" });
-        if let Some(path) = keep {
-            self.choose(path);
+        match keep {
+            Some(path) => self.choose(path),
+            None => self.to_top(),
         }
+    }
+
+    /// Scrolls back to the first section's title once the list is laid out (choosing the first
+    /// key scrolls just past it).
+    fn to_top(&self) {
+        let Some(scrolled) = self.stack.child_by_name("list").and_downcast::<gtk::ScrolledWindow>() else {
+            return;
+        };
+        glib::idle_add_local_once(move || scrolled.vadjustment().set_value(0.0));
     }
 
     /// Chooses the key at `path`, if the list shows it.

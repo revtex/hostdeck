@@ -11,6 +11,7 @@ use hostdeck_core::key_usage::{self, KeyUses};
 use hostdeck_core::naming;
 use hostdeck_ssh::KeyFile;
 
+use crate::key_manager::short;
 use crate::ui::Ui;
 
 /// The list's sections, in order.
@@ -25,11 +26,11 @@ pub enum Group {
 }
 
 impl Group {
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Group::Here => "In the SSH Folder",
-            Group::Elsewhere => "Elsewhere",
-            Group::Missing => "Not Found",
+            Group::Here => format!("In {}", short(&naming::ssh_dir())),
+            Group::Elsewhere => "Elsewhere".into(),
+            Group::Missing => "Not on This Computer".into(),
         }
     }
 }
@@ -70,6 +71,14 @@ pub struct Entry {
 impl Entry {
     pub fn name(&self) -> &str {
         file_name(&self.path)
+    }
+
+    /// What the list and the page call it: the file name in the SSH folder, else its path.
+    pub fn label(&self) -> String {
+        match self.group {
+            Group::Here => self.name().to_string(),
+            _ => short(Path::new(&self.path)),
+        }
     }
 
     pub fn needs_attention(&self) -> bool {

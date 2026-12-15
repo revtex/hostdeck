@@ -62,6 +62,7 @@ mod settings_form;
 mod shared;
 mod sidebar;
 mod sidebar_rows;
+mod sizing;
 mod state;
 mod tabs;
 mod templates;

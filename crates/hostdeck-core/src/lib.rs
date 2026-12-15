@@ -23,6 +23,7 @@ pub mod rdp_plan;
 pub mod remote_path;
 pub mod scancodes;
 pub mod search;
+pub mod sizes;
 pub mod ssh_plan;
 pub mod term_plan;
 pub mod tree;

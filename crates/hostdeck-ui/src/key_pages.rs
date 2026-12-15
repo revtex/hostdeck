@@ -17,15 +17,15 @@ use crate::ui::Ui;
 /// "Used By", then a row for each connection that names the key.
 pub fn used_by(manager: &Rc<KeyManager>, entry: &Entry) -> gtk::Box {
     let section = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
-    section.append(&label("Used By", &["heading"]));
+    section.append(&label("Used By", &["key-caption"]));
     if let Some(note) = usage_note(entry) {
         section.append(&label(&note, &["dim-label"]));
     }
     let Some(ui) = manager.ui.upgrade() else { return section };
-    let rows: Vec<adw::ActionRow> = entry.users.iter().filter_map(|id| user_row(manager, &ui, id)).collect();
+    let rows: Vec<gtk::Box> = entry.users.iter().filter_map(|id| user_row(manager, &ui, id)).collect();
     if !rows.is_empty() {
         let list = gtk::ListBox::builder()
-            .css_classes(["boxed-list"])
+            .css_classes(["key-users"])
             .selection_mode(gtk::SelectionMode::None)
             .build();
         rows.iter().for_each(|row| list.append(row));
@@ -45,37 +45,39 @@ fn usage_note(entry: &Entry) -> Option<String> {
     }
 }
 
-/// The connection `id`: its name and folder, with Open and Edit.
-fn user_row(manager: &Rc<KeyManager>, ui: &Ui, id: &str) -> Option<adw::ActionRow> {
+/// The connection `id` as "Folder / name", with Open and Edit.
+fn user_row(manager: &Rc<KeyManager>, ui: &Ui, id: &str) -> Option<gtk::Box> {
     let state = ui.state.borrow();
     let (folder, connection) = state.tree.find(id)?;
-    let place = if folder.is_empty() { "Top level".to_string() } else { folder.join(" / ") };
-    let row = adw::ActionRow::builder().title(&connection.name).subtitle(place).use_markup(false).build();
-    let name = connection.name.clone();
-    let (open_id, edit_id) = (id.to_string(), id.to_string());
-    let weak = Rc::downgrade(manager);
+    let place: Vec<&str> = folder.iter().map(String::as_str).chain([connection.name.as_str()]).collect();
+    let row = gtk::Box::builder().spacing(8).build();
+    let icon = gtk::Image::from_icon_name("utilities-terminal-symbolic");
+    icon.add_css_class("dim-label");
+    row.append(&icon);
+    let name = gtk::Label::builder().label(place.join(" / ")).xalign(0.0).hexpand(true).build();
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    row.append(&name);
+    let (open_id, edit_id, weak) = (id.to_string(), id.to_string(), Rc::downgrade(manager));
     let open = move |ui: &Rc<Ui>, _| {
         weak.upgrade().inspect(|manager| manager.close());
         crate::commands::open_saved(ui, &open_id);
     };
-    row.add_suffix(&icon_button(manager, ("media-playback-start-symbolic", &format!("Open {name}")), open));
+    row.append(&link(manager, ("Open", &format!("Open {}", connection.name)), open));
     let edit =
         move |ui: &Rc<Ui>, _| crate::editor::edit(ui, crate::editor::Target::Existing(edit_id.clone()));
-    row.add_suffix(&icon_button(manager, ("document-edit-symbolic", &format!("Edit {name}")), edit));
+    row.append(&link(manager, ("Edit", &format!("Edit {}", connection.name)), edit));
     Some(row)
 }
 
-fn icon_button(
+/// A small flat text button; `name` tells screen readers which connection it is for.
+fn link(
     manager: &Rc<KeyManager>,
-    (icon, tooltip): (&str, &str),
+    (text, name): (&str, &str),
     run: impl Fn(&Rc<Ui>, Rc<dyn Fn()>) + 'static,
 ) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(tooltip)
-        .css_classes(["flat"])
-        .valign(gtk::Align::Center)
-        .build();
+    let button = gtk::Button::builder().label(text).css_classes(["flat"]).valign(gtk::Align::Center).build();
+    button.add_css_class("key-link");
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
     on_click(manager, &button, run);
     button
 }
@@ -88,7 +90,7 @@ pub fn missing(manager: &Rc<KeyManager>, entry: &Rc<Entry>) -> gtk::Widget {
     let text = format!("{}\n\n{} {named}.", entry.path, entry.problem);
     let page = adw::StatusPage::builder()
         .icon_name("dialog-question-symbolic")
-        .title(entry.name())
+        .title(entry.label())
         .description(glib::markup_escape_text(&text).as_str())
         .child(&missing_buttons(manager, entry))
         .build();

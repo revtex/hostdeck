@@ -113,13 +113,16 @@ fn quick_entry() -> gtk::Entry {
 }
 
 fn main_window(app: &adw::Application, toasts: &adw::ToastOverlay) -> adw::ApplicationWindow {
-    adw::ApplicationWindow::builder()
+    let (width, height) = crate::sizing::main_window();
+    let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(naming::DISPLAY_NAME)
-        .default_width(1200)
-        .default_height(760)
+        .default_width(width)
+        .default_height(height)
         .content(toasts)
-        .build()
+        .build();
+    crate::sizing::follow_dialogs(&window);
+    window
 }
 
 /// The sidebar's pages, Connections and Files, with a switcher at the bottom.
