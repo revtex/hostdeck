@@ -48,7 +48,8 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | SFTP browser follows the terminal's folder | MobaXterm | done | 4 | Where the remote shell reports it (OSC 7); a toggle on the Files page |
 | Edit a remote file locally, upload on save | MobaXterm | done | 4 | Opens in the desktop's app for the file type; each save is uploaded; copies are kept in a private cache folder and removed |
 | Drag-and-drop transfers with a queue | MobaXterm | partial | 4 | Queue with progress and cancel; uploads by drop or file picker, downloads by file picker. Dropping files in is built but not tested on screen; dragging files out to the desktop and folder transfers are missing |
-| Key generator | MobaXterm | done | 8 | Main menu: Ed25519, ECDSA P-256 or RSA 4096, optional passphrase, saved in OpenSSH's format without replacing a file; shows the public key to copy |
+| Key generator | MobaXterm | done | 8 | Ed25519, ECDSA P-256 or RSA 4096, optional passphrase, saved in OpenSSH's format without replacing a file; shows the public key to copy |
+| SSH key manager, PuTTY keys | MobaXterm | done | 9 | SSH Keys (main menu): keys in `~/.ssh` with type, fingerprint and comment; copy the public key or copy it to a saved connection's server; import a key, converting `.ppk` (PuTTY 2 and 3) to OpenSSH with the same passphrase; `.ppk` files also log in directly; imported key paths that aren't here are pointed at a matching key |
 | Zmodem | Tabby | missing | later | |
 
 ## Terminal

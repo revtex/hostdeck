@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen readers get a name for every text field, terminal (after its connection), remote desktop, file row and sidebar row, and hear whether a row is a folder or which kind of connection it is.
 - `hostdeck version` and `./install.sh --uninstall`.
 - Hostdeck's own icon.
+- SSH Keys (main menu): the keys in `~/.ssh` with type, fingerprint and comment; copy a public key, or copy it to a saved connection's server as `ssh-copy-id` does; generate, or import a key, converting PuTTY `.ppk` keys (any version) to OpenSSH with the same passphrase; and point imported connections whose key file isn't on this computer at a matching key.
 - Shared folders: directories of connection files that others share through git or a synced folder show as folders at the top of the sidebar (Preferences → Connections → Shared Folders). Deleting one stops sharing it and leaves its files; Reload Connections (main menu) picks up changes made on disk.
 
 ### Changed
@@ -77,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inside a terminal or remote desktop, F9 now goes to the program (htop's Kill, Midnight Commander's menu); Ctrl+F9 shows or hides the sidebar anywhere.
 - The menu entry and icon are named after the app id, `io.github.revtex.Hostdeck`, so desktops match the window to its menu entry on Wayland as well as X11.
 - The Files page says "Folder" or "Link" under those entries' names.
+- Generate SSH Key moved from the main menu into SSH Keys (the command palette still has it).
 - Saving connections now removes only files Hostdeck can read as a connection or folder; a damaged or unrelated `.toml` file is left alone.
 
 ### Fixed
@@ -84,3 +86,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Escape closes the command palette.
 - Arrow keys move through a sidebar row's right-click menu.
 - Folder names in the sidebar line up with their icons.
+- A PuTTY key with a passphrase asks for it when logging in, instead of being skipped.

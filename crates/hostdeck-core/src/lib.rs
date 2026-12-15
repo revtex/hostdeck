@@ -9,6 +9,7 @@ pub mod desktop;
 pub mod exec;
 pub mod freerdp;
 pub mod ftp_plan;
+pub mod key_files;
 pub mod keygen;
 pub mod model;
 pub mod mosh;

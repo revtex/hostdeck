@@ -19,7 +19,7 @@ type OnId = fn(&Rc<Ui>, &str);
 type Entry<F> = (&'static str, F);
 
 /// Actions that need nothing but the window.
-const SIMPLE: [Entry<Simple>; 22] = [
+const SIMPLE: [Entry<Simple>; 23] = [
     ("new-local", commands::open_local),
     ("new-connection", |ui| editor::edit(ui, editor::Target::New(commands::target_folder(ui)))),
     ("new-folder", |ui| folder_editor::edit(ui, folder_editor::Target::New(commands::target_folder(ui)))),
@@ -38,6 +38,7 @@ const SIMPLE: [Entry<Simple>; 22] = [
     ("tunnels", crate::tunnel_manager::show),
     ("about", crate::about::show),
     ("generate-key", crate::keygen_dialog::show),
+    ("ssh-keys", crate::key_manager::show),
     ("templates", crate::templates::show),
     ("palette", crate::palette::show),
     ("reload", crate::shared::reload),

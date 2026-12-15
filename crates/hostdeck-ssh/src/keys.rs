@@ -22,13 +22,17 @@ pub fn certificate(path: &str) -> Option<Certificate> {
     keys::load_openssh_certificate(format!("{}-cert.pub", naming::expand_home(path).display())).ok()
 }
 
-/// Loads a private key, asking for its passphrase if it has one. `None` when it can't be
+/// Loads a private key (OpenSSH, PEM or PuTTY's format), asking for its passphrase if it has one. `None` when it can't be
 /// read or the user gives up; the reason is shown as a status line.
 pub async fn load(path: &str, events: &Events) -> Option<PrivateKey> {
     let full = naming::expand_home(path);
     match keys::load_secret_key(&full, None) {
         Ok(key) => Some(key),
         Err(keys::Error::KeyIsEncrypted) => unlock(&full.display().to_string(), events).await,
+        // russh reports a PuTTY key's missing passphrase as a format error.
+        Err(_) if crate::key_files::is_locked_putty(&full) => {
+            unlock(&full.display().to_string(), events).await
+        }
         Err(e) => {
             events.status(format!("Skipping key {path}: {e}"));
             None

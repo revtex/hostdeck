@@ -14,9 +14,10 @@ The GTK4/libadwaita window: sidebar tree, files page, tabs and split panes, VTE 
 - `src/background.rs`: `Background`, the tokio runtime sessions run on, `run()` for one job awaited from the window, and the saved-password calls through `hostdeck_secrets::Store`.
 - `src/keyring.rs`: saving and forgetting secrets (keyring or vault) from the window, with a toast on failure.
 - `src/vault_ui.rs`: asking for the vault's master password when a saved one is needed (one question for every connection waiting) and for a new master password, twice (tested).
-- `src/keygen_dialog.rs`: Generate SSH Key (main menu): type, comment, passphrase twice, file; the new public key to copy.
+- `src/keygen_dialog.rs`: Generate SSH Key (from SSH Keys or the palette): type, comment, passphrase twice, file; the new public key to copy; `show_then` refills the SSH Keys window.
+- `src/key_manager.rs`: SSH Keys (main menu): the key list (type, fingerprint, comment, PuTTY format, passphrase) with Copy Public Key, Copy to Server and Convert, Generate and Import, and Key Files Not on This Computer with Use; the open dialog keeps its lists, which buttons reach weakly. `src/key_actions.rs`: what those buttons do: import or convert off the window's thread (asking a PuTTY key's passphrase), copy to a saved SSH connection's server on its own session (questions answered as for tunnels), repoint settings.
 - `src/window.rs`: builds the main window (header bar, quick-connect entry, sidebar pages Connections and Files, the find bar and tab area).
-- `src/focus_areas.rs`: F6 / Ctrl+F6 between the sidebar and the open tab, and F6 and F9 left to programs in terminals and remote desktops. `src/a11y.rs`: `named`, a screen-reader name for a control with no visible label.
+- `src/focus_areas.rs`: F6 / Ctrl+F6 between the sidebar and the open tab, and F6 and F9 left to programs in terminals and remote desktops. `src/a11y.rs`: `named`, a screen-reader name for a control with no visible label; `name_search`, for the search field of a searchable drop-down.
 - `src/sidebar.rs`, `src/sidebar_rows.rs`: the connection tree with search, Favourites and Recently Used at the top, its rows (with a screen-reader description of their kind) and their menus (right-click, Shift+F10 or Menu).
 - `src/items.rs`: the keys sidebar rows and actions use for folders, connections and the Favourites and Recently Used groups (tested); protocol icons.
 - `src/tabs.rs`: the tab area, opening a connection in a tab, splitting and closing panes (`PaneHost`), tabs dragged out into windows.

@@ -29,6 +29,8 @@ mod import_dialog;
 mod item_list;
 mod items;
 mod keep_alive;
+mod key_actions;
+mod key_manager;
 mod keygen_dialog;
 mod keyring;
 mod launch;

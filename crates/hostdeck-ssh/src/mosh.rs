@@ -34,7 +34,7 @@ pub async fn run(plan: &SshPlan, remote: &mut Remote) -> Result<Handoff, Failure
 }
 
 /// Runs `command` on the host and collects what it prints until it is done.
-async fn exec(connection: &Connection, command: &str) -> Result<String, Failure> {
+pub(crate) async fn exec(connection: &Connection, command: &str) -> Result<String, Failure> {
     let mut channel = connection.target.channel_open_session().await?;
     channel.exec(true, command.as_bytes()).await?;
     let mut output = Vec::new();

@@ -1,18 +1,21 @@
 //! Hostdeck SSH: the built-in SSH client (`russh`). It connects directly, through a proxy or
 //! through jump hosts, checks host keys and logs in. On that connection it runs a terminal
 //! (with X11 and agent forwarding when asked), an SFTP file browser, a saved tunnel, the
-//! start of a Mosh session, or a byte stream to another host for VNC. Sessions
+//! start of a Mosh session, a public key copied to the server, or a byte stream to another
+//! host for VNC. Sessions
 //! talk to the window only through a [`hostdeck_session`] channel pair, and everything runs on
 //! the tokio runtime the caller passes in, never on the window's thread.
 
 mod auth;
 mod chain;
+mod copy_key;
 mod error;
 mod files;
 mod forward;
 mod handler;
 mod host_keys;
 mod incoming;
+mod key_files;
 mod keygen;
 mod keys;
 mod link;
@@ -31,6 +34,7 @@ use hostdeck_session::{Event, Events, Remote, Session};
 pub use error::Failure;
 pub use files::Files;
 pub use forward::Forward;
+pub use key_files::{KeyFile, import_key, list_keys, read_key};
 pub use keygen::{NewKey, generate as generate_key};
 pub use link::Link;
 pub use stream::{Route, open_stream};
@@ -68,6 +72,23 @@ pub fn start_mosh(runtime: &tokio::runtime::Handle, plan: SshPlan) -> Session {
             Err(failure) => Event::Closed(Some(failure.0)),
         };
         remote.events.send(event);
+    });
+    session
+}
+
+/// Copies the public key `line` to the server `plan` logs in to. Ends with `Event::Status`
+/// saying what the server did, then `Event::Closed(None)`; or `Event::Closed` with why not.
+pub fn start_copy_key(runtime: &tokio::runtime::Handle, (plan, line): (SshPlan, String)) -> Session {
+    let (session, mut remote) = hostdeck_session::pair();
+    runtime.spawn(async move {
+        let ended = match copy_key::run(&plan, &line, &mut remote).await {
+            Ok(copied) => {
+                remote.events.status(copied.text());
+                None
+            }
+            Err(failure) => Some(failure.0),
+        };
+        remote.events.send(Event::Closed(ended));
     });
     session
 }

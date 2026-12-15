@@ -178,7 +178,7 @@ fn main_menu(menus: &Menus) -> gtk::MenuButton {
     app.append(Some("Reload Connections"), Some("win.reload"));
     app.append(Some("Tunnels"), Some("win.tunnels"));
     app.append(Some("Import SSH Config"), Some("win.import-ssh"));
-    app.append(Some("Generate SSH Key\u{2026}"), Some("win.generate-key"));
+    app.append(Some("SSH Keys"), Some("win.ssh-keys"));
     app.append(Some("Preferences"), Some("win.preferences"));
     app.append(Some("About Hostdeck"), Some("win.about"));
     let menu = gio::Menu::new();

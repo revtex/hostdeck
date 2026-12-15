@@ -24,17 +24,37 @@ pub struct NewKey {
 /// Makes the key and writes both files (the private one readable only by the user), never
 /// replacing a file; the public key line.
 pub fn generate(key: &NewKey) -> Result<String, String> {
-    let public = public_path(&key.path);
-    if let Some(taken) = [&key.path, &public].into_iter().find(|p| p.exists()) {
-        return Err(format!("{} already exists; Hostdeck won\u{2019}t replace it.", taken.display()));
-    }
+    refuse_taken(&key.path)?;
     let random = SystemRandom::open().map_err(|e| format!("Couldn\u{2019}t read random numbers: {e}"))?;
     let (private_text, public_line) =
         make(key, random).map_err(|e| format!("Couldn\u{2019}t make the key: {e}"))?;
-    write_new(&key.path, private_text.as_bytes(), 0o600)
-        .and_then(|()| write_new(&public, format!("{public_line}\n").as_bytes(), 0o644))
-        .map_err(|e| format!("Couldn\u{2019}t save the key: {e}"))?;
+    save(&key.path, (&private_text, &public_line))?;
     Ok(public_line)
+}
+
+/// An error when the key file `path` or its `.pub` exists already.
+pub(crate) fn refuse_taken(path: &Path) -> Result<(), String> {
+    let public = public_path(path);
+    match [path, &public].into_iter().find(|p| p.exists()) {
+        Some(taken) => Err(format!("{} already exists; Hostdeck won\u{2019}t replace it.", taken.display())),
+        None => Ok(()),
+    }
+}
+
+/// Writes a private key's text (readable only by the user) and its public line beside it.
+pub(crate) fn save(path: &Path, (private_text, public_line): (&str, &str)) -> Result<(), String> {
+    write_new(path, private_text.as_bytes(), 0o600)
+        .and_then(|()| write_new(&public_path(path), format!("{public_line}\n").as_bytes(), 0o644))
+        .map_err(|e| format!("Couldn\u{2019}t save the key: {e}"))
+}
+
+/// `private` encrypted with `passphrase` (as `ssh-keygen` does), or as it is without one.
+pub(crate) fn protect(private: PrivateKey, passphrase: Option<&str>) -> Result<PrivateKey, String> {
+    let Some(passphrase) = passphrase else { return Ok(private) };
+    let random = SystemRandom::open().map_err(|e| format!("Couldn\u{2019}t read random numbers: {e}"))?;
+    private
+        .encrypt(&mut UnwrapErr(random), passphrase)
+        .map_err(|e| format!("Couldn\u{2019}t encrypt the key: {e}"))
 }
 
 /// The private key in OpenSSH's format and the public key line.

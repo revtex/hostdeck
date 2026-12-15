@@ -19,7 +19,7 @@ struct Entry {
 }
 
 /// The menu commands, by title and window action.
-const COMMANDS: [(&str, &str); 24] = [
+const COMMANDS: [(&str, &str); 25] = [
     ("New Local Terminal", "new-local"),
     ("New Connection\u{2026}", "new-connection"),
     ("New Folder\u{2026}", "new-folder"),
@@ -40,6 +40,7 @@ const COMMANDS: [(&str, &str); 24] = [
     ("Tunnels", "tunnels"),
     ("Import SSH Config", "import-ssh"),
     ("Import Connections\u{2026}", "import"),
+    ("SSH Keys", "ssh-keys"),
     ("Generate SSH Key\u{2026}", "generate-key"),
     ("Preferences", "preferences"),
     ("About Hostdeck", "about"),

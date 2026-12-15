@@ -48,7 +48,11 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - Jump hosts go in a connection's Jump Hosts field, separated by commas: saved connections by name, or `user@host:port`. Proxies are `socks5://host:port` or `http://host:port`, per connection or folder, with a default under Preferences → Connections.
 - Passwords and key passphrases are saved in the system keyring (GNOME Keyring, KWallet or KeePassXC) only when you switch on Save in Keyring. Right-click a connection and choose Forget Saved Passwords to remove them.
 - **The vault**: under Preferences → Connections → Passwords you can keep saved passwords in Hostdeck's vault instead of the keyring: `~/.config/hostdeck/vault.age`, encrypted with [age](https://age-encryption.org) and a master password you choose (so `age -d` can open it too). Hostdeck asks for the master password the first time a saved password is needed, and never saves it; forget it and the vault's passwords are lost. Switching moves your saved passwords across.
-- **Generate SSH Key** (main menu) makes an Ed25519 (or ECDSA or RSA) key in `~/.ssh`, with a passphrase if you give one, and shows the public key to add to a server's `~/.ssh/authorized_keys`.
+- **SSH Keys** (main menu) lists the keys in `~/.ssh` with their type, fingerprint and comment.
+  - **Generate…** makes an Ed25519 (or ECDSA or RSA) key, with a passphrase if you give one.
+  - **Import…** copies a key from anywhere into `~/.ssh`. A PuTTY key (`.ppk`, from any PuTTY version) becomes an OpenSSH key with the same passphrase; the `.ppk` itself works as a key file too.
+  - Each key's buttons copy its public key, **Copy to Server** (log in over a saved connection, perhaps with its password one last time, and add the key to `~/.ssh/authorized_keys` there, as `ssh-copy-id` does) and, for PuTTY keys, **Convert**.
+  - **Key Files Not on This Computer** lists the key files connections name that aren't here, such as `C:\keys\web.ppk` from imported PuTTY or MobaXterm sessions. Import the key, then **Use** points those connections at it.
 - Credential profiles (Preferences → Connections) hold a user name, key file and password that many connections can share. They're kept in `~/.config/hostdeck/credentials.toml`, with the password in the keyring.
 - When a session ends, press Enter in its pane to connect again. With Reconnect on, a dropped connection comes back by itself.
 

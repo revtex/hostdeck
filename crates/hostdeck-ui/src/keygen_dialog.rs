@@ -23,6 +23,11 @@ struct Form {
 }
 
 pub fn show(ui: &Rc<Ui>) {
+    show_then(ui, None);
+}
+
+/// The dialog; `done` runs once a key is made (the SSH Keys window refills its list).
+pub fn show_then(ui: &Rc<Ui>, done: Option<Rc<dyn Fn()>>) {
     let form = Form::new();
     let dialog = adw::AlertDialog::builder()
         .heading("Generate SSH Key")
@@ -36,7 +41,7 @@ pub fn show(ui: &Rc<Ui>) {
     form.watch(&dialog);
     let weak = Rc::downgrade(ui);
     dialog.connect_response(Some("generate"), move |_, _| {
-        weak.upgrade().inspect(|ui| start(ui, &form));
+        weak.upgrade().inspect(|ui| start(ui, (&form, done.clone())));
     });
     dialog.present(Some(&ui.window));
 }
@@ -124,7 +129,7 @@ fn default_file(kind: KeyKind) -> PathBuf {
 }
 
 /// Makes the key off the window's thread (RSA takes a few seconds), then shows it.
-fn start(ui: &Rc<Ui>, form: &Form) {
+fn start(ui: &Rc<Ui>, (form, done): (&Form, Option<Rc<dyn Fn()>>)) {
     let key = form.key();
     if key.kind == KeyKind::Rsa4096 {
         ui.toast("Making the RSA key; this takes a few seconds\u{2026}");
@@ -136,7 +141,10 @@ fn start(ui: &Rc<Ui>, form: &Form) {
         let result = background.run(job).await.and_then(Result::ok);
         let Some(ui) = ui.upgrade() else { return };
         match result.unwrap_or_else(|| Err("Making the key stopped unexpectedly.".into())) {
-            Ok((path, line)) => show_public(&ui, &path, &line),
+            Ok((path, line)) => {
+                show_public(&ui, &path, &line);
+                done.inspect(|done| done());
+            }
             Err(e) => ui.toast(&e),
         }
     });
