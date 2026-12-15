@@ -2,7 +2,6 @@
 //! setting") means "inherit from the folder". A connection's dialog shows only the groups its
 //! protocol uses; a folder's shows them all.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -14,13 +13,11 @@ use hostdeck_core::proxy;
 
 use crate::automation_rows::AutomationRows;
 use crate::form::{combo, entry, group, parse_seconds, text};
-use crate::key_picker::{KeyNote, KeyPicker, Known};
+use crate::key_picker::Known;
+use crate::login_rows::LoginRows;
 use crate::port_row::PortRow;
 use crate::protocol_rows::{self, ProtocolRows};
 use crate::state::State;
-
-/// The first choice of the profile and key rows, until `KeyNote` names what it inherits.
-const NONE: &str = "None";
 
 /// Yes/no choices that can inherit, in menu order.
 const CHOICES: [(&str, Option<bool>); 3] =
@@ -29,13 +26,8 @@ const CHOICES: [(&str, Option<bool>); 3] =
 pub struct SettingsForm {
     host: adw::EntryRow,
     port: Rc<PortRow>,
-    user: adw::EntryRow,
-    credentials: adw::ComboRow,
-    /// The profile id behind each choice of `credentials`; the first is "none".
-    profile_ids: Vec<Option<String>>,
-    identity_file: KeyPicker,
-    /// Which key a login will use, under the key row.
-    key_note: Rc<KeyNote>,
+    /// Credential profile, user name and key file.
+    login: Rc<LoginRows>,
     jump: adw::EntryRow,
     proxy: adw::EntryRow,
     keepalive: adw::EntryRow,
@@ -74,15 +66,11 @@ impl Context<'_> {
 
 impl SettingsForm {
     pub fn new(s: &Settings, context: &Context) -> SettingsForm {
-        let (credentials, profile_ids) = profile_row(s.credentials.as_deref(), context.profiles);
         let extra = ProtocolRows::new(s);
-        let (identity_file, key_note) = key_rows(s, (context, (&credentials, &profile_ids)));
         SettingsForm {
             host: entry("Host", s.host.as_deref()),
             port: PortRow::new(s.port, (&context.inherited, &extra.ftp_security)),
-            user: entry("User", s.user.as_deref()),
-            identity_file,
-            key_note,
+            login: LoginRows::new(s, context),
             jump: entry("Jump Hosts (names or user@host, comma-separated)", s.jump.as_deref()),
             proxy: entry("Proxy (socks5://host:port, http://host:port or none)", s.proxy.as_deref()),
             keepalive: entry("Keepalive Seconds (0 for off)", s.keepalive.map(|k| k.to_string()).as_deref()),
@@ -97,16 +85,13 @@ impl SettingsForm {
             extra,
             automation: AutomationRows::new(s, context.macros),
             ports: protocol_rows::port_picker(),
-            credentials,
-            profile_ids,
         }
     }
 
     /// Uses `settings` as what the folders around it set, after a move to another folder.
     pub fn set_inherited(&self, settings: Settings) {
         self.port.set_inherited(settings.clone());
-        self.key_note.inherited.replace(settings);
-        self.key_note.show();
+        self.login.set_inherited(settings);
     }
 
     /// The groups to add to a page, each named after its section.
@@ -128,19 +113,14 @@ impl SettingsForm {
         self.host.set_title(protocol_rows::host_title(protocol));
         self.port.show_for(protocol);
         self.port.row.set_visible(protocol_rows::uses(protocol, "port"));
-        self.user.set_visible(protocol_rows::uses(protocol, "user"));
+        self.login.show_for(protocol);
         self.ports.set_visible(protocol == Protocol::Serial);
         self.extra.show_for(protocol);
         self.automation.show_for(protocol);
     }
 
     fn common_groups(&self, note: &str) -> [adw::PreferencesGroup; 5] {
-        let address = group(
-            "Address",
-            note,
-            &[self.host.upcast_ref(), self.port.row.upcast_ref(), self.user.upcast_ref()],
-        );
-        let login = group("Login", "", &[self.credentials.upcast_ref(), self.identity_file.row.upcast_ref()]);
+        let address = group("Address", note, &[self.host.upcast_ref(), self.port.row.upcast_ref()]);
         let rows = [
             self.jump.upcast_ref(),
             self.proxy.upcast_ref(),
@@ -152,7 +132,7 @@ impl SettingsForm {
         let note = "Forward only to servers you trust: their administrators can use what you forward.";
         let forwarding =
             group("Forwarding (SSH)", note, &[self.x11.upcast_ref(), self.forward_agent.upcast_ref()]);
-        [address, login, route, program, forwarding]
+        [address, self.login.group(), route, program, forwarding]
     }
 
     /// The settings as typed, or what is wrong with them.
@@ -162,52 +142,20 @@ impl SettingsForm {
         let mut settings = Settings {
             host: text(&self.host),
             port: self.port.read()?,
-            user: text(&self.user),
-            identity_file: self.identity_file.value(),
             jump: text(&self.jump),
             command: text(&self.command),
             working_dir: text(&self.working_dir),
             proxy,
-            credentials: self.profile_ids.get(self.credentials.selected() as usize).cloned().flatten(),
             keepalive: parse_seconds(&self.keepalive.text())?,
             reconnect: chosen(&self.reconnect),
             x11: chosen(&self.x11),
             forward_agent: chosen(&self.forward_agent),
-            ..Settings::default()
+            ..self.login.read()
         };
         self.extra.read_into(&mut settings)?;
         self.automation.read_into(&mut settings)?;
         Ok(settings)
     }
-}
-
-/// The key row and the note under it, which follows the key and profile rows.
-fn key_rows(
-    s: &Settings,
-    (context, (credentials, ids)): (&Context, (&adw::ComboRow, &[Option<String>])),
-) -> (KeyPicker, Rc<KeyNote>) {
-    let picker = KeyPicker::new(("Private Key File", NONE), s.identity_file.as_deref(), &context.keys);
-    let note = KeyNote::follow(KeyNote {
-        picker: picker.clone(),
-        profile: (credentials.clone(), ids.to_vec()),
-        profiles: context.profiles.to_vec(),
-        inherited: RefCell::new(context.inherited.clone()),
-    });
-    (picker, note)
-}
-
-/// The credential profile drop-down, with "none" first, and the id behind each choice.
-fn profile_row(
-    selected: Option<&str>,
-    profiles: &[CredentialProfile],
-) -> (adw::ComboRow, Vec<Option<String>>) {
-    let mut labels = vec![NONE];
-    labels.extend(profiles.iter().map(|p| p.name.as_str()));
-    let mut ids = vec![None];
-    ids.extend(profiles.iter().map(|p| Some(p.id.clone())));
-    let row = combo("Credential Profile", &labels);
-    row.set_selected(ids.iter().position(|id| id.as_deref() == selected).unwrap_or(0) as u32);
-    (row, ids)
 }
 
 pub fn choice_row(title: &str, value: Option<bool>) -> adw::ComboRow {

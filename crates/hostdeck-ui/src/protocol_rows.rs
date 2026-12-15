@@ -105,14 +105,15 @@ pub const SECTIONS: [&str; 13] = [
     "expect",
 ];
 
-/// The protocols that use each section, or the "port", "user", "freerdp" or "terminal" rows;
-/// other sections are for every protocol.
-const USED_BY: [(&str, &[Protocol]); 15] = {
+/// The protocols that use each section, or the "port", "user", "profile" (with the key),
+/// "freerdp" or "terminal" rows; other sections are for every protocol.
+const USED_BY: [(&str, &[Protocol]); 16] = {
     use Protocol::*;
     [
         ("address", &[Ssh, Mosh, Telnet, Serial, Ftp, Docker, Kubernetes, Rdp, Vnc]),
         ("port", &[Ssh, Mosh, Telnet, Ftp, Rdp, Vnc]),
         ("user", &[Ssh, Mosh, Ftp, Docker, Rdp]),
+        ("profile", &[Ssh, Mosh, Ftp, Rdp, Vnc]),
         ("login", &[Ssh, Mosh, Ftp, Docker, Rdp, Vnc]),
         ("connection", &[Ssh, Mosh, Telnet, Serial, Rdp, Vnc]),
         ("program", &[Local, Ssh, Docker, Kubernetes]),
@@ -128,7 +129,7 @@ const USED_BY: [(&str, &[Protocol]); 15] = {
     ]
 };
 
-/// Whether `protocol` uses a settings section, or the "port", "user" or "freerdp" row.
+/// Whether `protocol` uses a settings section, or the "port", "user", "profile" or "freerdp" row.
 pub fn uses(protocol: Protocol, section: &str) -> bool {
     USED_BY.iter().find(|(name, _)| *name == section).is_none_or(|(_, users)| users.contains(&protocol))
 }
@@ -233,6 +234,7 @@ mod tests {
                 && !uses(Protocol::Rdp, "expect")
                 && uses(Protocol::Telnet, "terminal")
         );
+        assert!(uses(Protocol::Docker, "user") && !uses(Protocol::Docker, "profile"));
     }
 
     #[test]

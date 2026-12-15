@@ -43,6 +43,7 @@ mod keygen_dialog;
 mod keyring;
 mod launch;
 mod local_pty;
+mod login_rows;
 mod macro_editor;
 mod macros;
 mod palette;

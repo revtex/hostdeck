@@ -8,12 +8,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use hostdeck_core::credentials::{self, CredentialProfile, KeySource, key_source};
 use hostdeck_core::key_choices::{KeyChoice, key_choices};
-use hostdeck_core::model::Settings;
 use hostdeck_core::{key_usage, naming};
 
-use crate::form::name_first;
 use crate::key_manager::short;
 use crate::state::State;
 
@@ -47,11 +44,15 @@ fn elsewhere(path: &Path) -> String {
     }
 }
 
+/// A key file as shown in text: home as `~`.
+pub fn shown(file: &str) -> String {
+    short(Path::new(&expand(file)))
+}
+
 fn expand(path: &str) -> String {
     naming::expand_home(path).to_string_lossy().into_owned()
 }
 
-#[derive(Clone)]
 pub struct KeyPicker {
     pub row: adw::ComboRow,
     values: Values,
@@ -111,88 +112,4 @@ fn add(row: &adw::ComboRow, values: &Values, value: &str) {
         at
     });
     row.set_selected(at as u32);
-}
-
-/// The line under a connection's or folder's key row that says which key a login will use
-/// when the row sets none: a folder's, the credential profile's, or the defaults. It also
-/// names the profile row's first choice after the profile a folder gives.
-pub struct KeyNote {
-    pub picker: KeyPicker,
-    /// The profile row and the profile id behind each of its choices.
-    pub profile: (adw::ComboRow, Vec<Option<String>>),
-    pub profiles: Vec<CredentialProfile>,
-    /// What the folders around it set, merged.
-    pub inherited: RefCell<Settings>,
-}
-
-impl KeyNote {
-    /// Shows the note now and whenever the key or the profile changes.
-    pub fn follow(note: KeyNote) -> Rc<KeyNote> {
-        let note = Rc::new(note);
-        for row in [&note.picker.row, &note.profile.0] {
-            let weak = Rc::downgrade(&note);
-            row.connect_selected_notify(move |_| _ = weak.upgrade().map(|note| note.show()));
-        }
-        // One line, shortened in the middle, so a long path doesn't squeeze the choice.
-        note.picker.row.set_subtitle_lines(1);
-        note.show();
-        note
-    }
-
-    /// Names the first choice after the key it leaves to others, and says which key a login
-    /// will use while it is chosen.
-    pub fn show(&self) {
-        let (row, ids) = &self.profile;
-        name_first(row, &profile_label(&self.inherited.borrow(), &self.profiles));
-        let credentials = ids.get(row.selected() as usize).cloned().flatten();
-        let none = Settings { credentials, ..Settings::default() };
-        let left_to_others = key_source((&none, &self.inherited.borrow()), &self.profiles);
-        name_first(&self.picker.row, first_label(&left_to_others));
-        let own = Settings { identity_file: self.picker.value(), ..none };
-        let source = key_source((&own, &self.inherited.borrow()), &self.profiles);
-        self.picker.row.set_subtitle(&note_text(&source));
-    }
-}
-
-/// The profile row's first choice: the profile the folders give, if any.
-fn profile_label(inherited: &Settings, profiles: &[CredentialProfile]) -> String {
-    let given = credentials::find(profiles, inherited);
-    given.map_or("None".into(), |profile| format!("{} (the folder\u{2019}s)", profile.name))
-}
-
-/// The key row's first choice: whose key a login uses when the row sets none.
-fn first_label(source: &KeySource) -> &'static str {
-    match source {
-        KeySource::Folder(_) => "Folder\u{2019}s key",
-        KeySource::Profile { .. } => "Profile\u{2019}s key",
-        KeySource::Own | KeySource::Default => "Default keys",
-    }
-}
-
-/// A key file as the note shows it: home as `~`.
-fn shown(file: &str) -> String {
-    short(Path::new(&expand(file)))
-}
-
-fn note_text(source: &KeySource) -> String {
-    match source {
-        KeySource::Own => String::new(),
-        KeySource::Folder(file) => format!("Inherited from a folder: {}", shown(file)),
-        KeySource::Profile { name, file } => format!("From profile \u{201c}{name}\u{201d}: {}", shown(file)),
-        KeySource::Default => "Not set: logins try your SSH agent, then the default keys".into(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_profile_row_names_the_folders_profile() {
-        let profiles = [CredentialProfile { id: "p1".into(), ..CredentialProfile::new("Ops") }];
-        let from = |id: Option<&str>| Settings { credentials: id.map(Into::into), ..Settings::default() };
-        assert_eq!(profile_label(&from(Some("p1")), &profiles), "Ops (the folder\u{2019}s)");
-        assert_eq!(profile_label(&from(Some("gone")), &profiles), "None");
-        assert_eq!(profile_label(&from(None), &profiles), "None");
-    }
 }
