@@ -3,6 +3,7 @@
 use super::*;
 use hostdeck_core::app_settings::Style;
 use hostdeck_core::model::{Connection, Protocol};
+use hostdeck_core::tunnel::Tunnel;
 use std::fs;
 
 /// A fresh, empty scratch folder for one test.
@@ -16,7 +17,15 @@ fn scratch(test: &str) -> PathBuf {
 fn sample() -> Tree {
     let mut tree = Tree::default();
     tree.add_folder(&[], "Prod").unwrap();
-    tree.add_connection(&["Prod".to_string()], Connection::new("web-1", Protocol::Ssh)).unwrap();
+    let mut web = Connection::new("web-1", Protocol::Ssh);
+    web.settings.x11 = Some(true);
+    web.tunnels = vec![Tunnel {
+        listen_port: 8080,
+        target_host: Some("db".into()),
+        target_port: Some(5432),
+        ..Tunnel::default()
+    }];
+    tree.add_connection(&["Prod".to_string()], web).unwrap();
     tree.add_connection(&[], Connection::new("Local", Protocol::Local)).unwrap();
     tree
 }
@@ -32,6 +41,8 @@ fn tree_round_trips_and_gets_ids() {
     assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
     assert_eq!(loaded.tree, tree);
     assert!(dir.join("connections/prod/_folder.toml").exists());
+    let web = fs::read_to_string(dir.join("connections/prod/web-1.toml")).unwrap();
+    assert!(web.contains("[[tunnel]]") && web.contains("x11 = true"), "{web}");
     fs::remove_dir_all(dir).unwrap();
 }
 

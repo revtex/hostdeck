@@ -10,10 +10,12 @@ use gtk::prelude::*;
 use vte::prelude::*;
 
 use crate::background::Background;
+use crate::files_view::{self, FilesView};
 use crate::sidebar::Sidebar;
 use crate::ssh_pane::SshPanes;
 use crate::state::{Spec, State};
 use crate::terminal;
+use crate::tunnels::Tunnels;
 
 pub struct Ui {
     pub app: adw::Application,
@@ -23,11 +25,15 @@ pub struct Ui {
     pub tabs: adw::TabView,
     pub split_view: adw::OverlaySplitView,
     pub sidebar: Sidebar,
+    /// The Files page of the sidebar.
+    pub files: FilesView,
     pub quick: gtk::Entry,
     /// The runtime sessions run on, and the keyring.
     pub background: Rc<Background>,
     /// The SSH panes' sessions.
     pub ssh: SshPanes,
+    /// The tunnels running.
+    pub tunnels: Tunnels,
     /// Every terminal opened, so settings and colour changes reach them all.
     terminals: RefCell<Vec<glib::WeakRef<vte::Terminal>>>,
     /// What each terminal runs, by its widget name, so a split can run it again.
@@ -44,6 +50,7 @@ pub struct Parts {
     pub tabs: adw::TabView,
     pub split_view: adw::OverlaySplitView,
     pub sidebar: Sidebar,
+    pub files: FilesView,
     pub quick: gtk::Entry,
 }
 
@@ -57,9 +64,11 @@ impl Ui {
             tabs: parts.tabs,
             split_view: parts.split_view,
             sidebar: parts.sidebar,
+            files: parts.files,
             quick: parts.quick,
             background: Rc::new(parts.background),
             ssh: SshPanes::default(),
+            tunnels: Tunnels::default(),
             terminals: RefCell::default(),
             specs: RefCell::default(),
             next_pane: Cell::new(1),
@@ -104,6 +113,18 @@ impl Ui {
             ui.upgrade().inspect(|ui| ui.selection_changed(t));
         });
         let ui = Rc::downgrade(self);
+        terminal.connect_current_directory_uri_changed(move |t| {
+            ui.upgrade().inspect(|ui| files_view::folder_changed(ui, t));
+        });
+        let focus = gtk::EventControllerFocus::new();
+        let (ui, t) = (Rc::downgrade(self), terminal.downgrade());
+        focus.connect_enter(move |_| {
+            if let (Some(ui), Some(t)) = (ui.upgrade(), t.upgrade()) {
+                files_view::pane_focused(&ui, &t);
+            }
+        });
+        terminal.add_controller(focus);
+        let ui = Rc::downgrade(self);
         terminal.connect_destroy(move |t| {
             ui.upgrade().inspect(|ui| ui.forget_pane(t.widget_name().as_str()));
         });
@@ -113,6 +134,7 @@ impl Ui {
     fn forget_pane(&self, name: &str) {
         self.specs.borrow_mut().remove(name);
         self.ssh.close(name);
+        self.files.pane_gone(name);
     }
 
     fn selection_changed(&self, terminal: &vte::Terminal) {

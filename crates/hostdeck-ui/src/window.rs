@@ -17,6 +17,7 @@ use gtk::gio;
 use hostdeck_core::naming;
 
 use crate::background::Background;
+use crate::files_view::FilesView;
 use crate::sidebar::Sidebar;
 use crate::state::Loaded;
 use crate::tabs::TabArea;
@@ -52,6 +53,7 @@ const SPLIT_BUTTON: HeaderButton = HeaderButton {
 pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
     let ui = Ui::new(parts(app), Rc::new(RefCell::new(loaded.state)));
     Sidebar::connect(&ui);
+    FilesView::connect(&ui);
     crate::actions::install(&ui);
     crate::tabs::allow_detach(&ui, &ui.tabs);
     connect_quick(&ui);
@@ -66,14 +68,17 @@ pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
 fn parts(app: &adw::Application) -> Parts {
     let tabs = adw::TabView::new();
     let sidebar = Sidebar::build();
+    let files = FilesView::build();
     let quick = gtk::Entry::builder()
         .placeholder_text("Quick connect: user@host, rdp://desktop, serial:/dev/ttyUSB0, local")
         .primary_icon_name("network-transmit-receive-symbolic")
         .width_chars(48)
         .build();
     let area = TabArea::new(&tabs);
-    let split_view =
-        adw::OverlaySplitView::builder().sidebar(&sidebar.widget).content(&content(&quick, &area)).build();
+    let split_view = adw::OverlaySplitView::builder()
+        .sidebar(&sidebar_pages(&sidebar, &files))
+        .content(&content(&quick, &area))
+        .build();
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&split_view));
     let window = adw::ApplicationWindow::builder()
@@ -85,7 +90,31 @@ fn parts(app: &adw::Application) -> Parts {
         .build();
     // Without threads the app can't do anything; this only fails if the system is out of them.
     let background = Background::new().expect("Hostdeck couldn't start its network threads");
-    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, quick }
+    Parts { app: app.clone(), background, window, toasts, tabs, split_view, sidebar, files, quick }
+}
+
+/// The sidebar's pages, Connections and Files, with a switcher at the bottom.
+fn sidebar_pages(sidebar: &Sidebar, files: &FilesView) -> adw::ToolbarView {
+    let stack = adw::ViewStack::new();
+    stack.add_titled_with_icon(
+        &sidebar.widget,
+        Some("connections"),
+        "Connections",
+        "network-server-symbolic",
+    );
+    stack.add_titled_with_icon(&files.widget, Some("files"), "Files", "folder-remote-symbolic");
+    let switcher = adw::InlineViewSwitcher::builder()
+        .stack(&stack)
+        .display_mode(adw::InlineViewSwitcherDisplayMode::Both)
+        .margin_start(8)
+        .margin_end(8)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
+    let view = adw::ToolbarView::new();
+    view.set_content(Some(&stack));
+    view.add_bottom_bar(&switcher);
+    view
 }
 
 fn content(quick: &gtk::Entry, area: &TabArea) -> adw::ToolbarView {
@@ -114,6 +143,7 @@ fn main_menu() -> gtk::MenuButton {
     panes.append(Some("Split Down"), Some("win.split-down"));
     panes.append(Some("Close Pane"), Some("win.close-pane"));
     let app = gio::Menu::new();
+    app.append(Some("Tunnels"), Some("win.tunnels"));
     app.append(Some("Import SSH Config"), Some("win.import-ssh"));
     app.append(Some("Preferences"), Some("win.preferences"));
     app.append(Some("About Hostdeck"), Some("win.about"));

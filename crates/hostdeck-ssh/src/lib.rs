@@ -1,31 +1,74 @@
 //! Hostdeck SSH: the built-in SSH client (`russh`). It connects directly, through a proxy or
-//! through jump hosts, checks host keys, logs in, and runs a terminal session that talks to the
-//! window only through a [`hostdeck_session`] channel pair. Everything runs on the tokio runtime
-//! the caller passes in, never on the window's thread.
+//! through jump hosts, checks host keys and logs in. On that connection it runs a terminal
+//! (with X11 and agent forwarding when asked), an SFTP file browser, or a saved tunnel. Sessions
+//! talk to the window only through a [`hostdeck_session`] channel pair, and everything runs on
+//! the tokio runtime the caller passes in, never on the window's thread.
 
 mod auth;
 mod chain;
 mod error;
+mod files;
+mod forward;
+mod handler;
 mod host_keys;
+mod incoming;
 mod keys;
+mod link;
 mod proxy;
 mod shell;
+mod socks_server;
+mod x11;
+
+use std::sync::Arc;
 
 use hostdeck_core::ssh_plan::SshPlan;
-use hostdeck_session::{Event, Remote, Session};
+use hostdeck_session::{Event, Events, Remote, Session};
 
 pub use error::Failure;
+pub use files::{Entry, Files, Progress, Transfer};
+pub use forward::Forward;
+pub use link::Link;
 
-/// Starts an SSH terminal session for `plan` on `runtime`.
-pub fn start(runtime: &tokio::runtime::Handle, plan: SshPlan) -> Session {
+use incoming::Routes;
+use shell::Shell;
+
+/// Starts an SSH terminal session for `plan` on `runtime`. The link reaches its connection
+/// while it is up, for the file browser.
+pub fn start(runtime: &tokio::runtime::Handle, plan: SshPlan) -> (Session, Link) {
     let (session, remote) = hostdeck_session::pair();
-    runtime.spawn(run(plan, remote));
+    let link = Link::default();
+    runtime.spawn(run(Terminal { plan, link: link.clone() }, remote));
+    (session, link)
+}
+
+/// Starts a saved tunnel on its own connection. `Event::Connected` means it is listening;
+/// `Command::Close` stops it.
+pub fn start_tunnel(runtime: &tokio::runtime::Handle, forward: Forward) -> Session {
+    let (session, mut remote) = hostdeck_session::pair();
+    runtime.spawn(async move {
+        let ended = forward::run(&forward, &mut remote).await;
+        remote.events.send(Event::Closed(ended.err().map(|f| f.0)));
+    });
     session
 }
 
-async fn run(plan: SshPlan, mut remote: Remote) {
-    let outcome = match chain::open(&plan, &remote.events).await {
-        Ok(connection) => shell::run(&connection, plan.command.as_deref(), &mut remote).await,
+/// A terminal session to run, and the link the file browser reaches it by.
+struct Terminal {
+    plan: SshPlan,
+    link: Link,
+}
+
+async fn run(terminal: Terminal, mut remote: Remote) {
+    let outcome = match chain::open(&terminal.plan, &remote.events).await {
+        Ok((connection, incoming)) => {
+            let (routes, shell) = forwarding(&terminal.plan, &remote.events);
+            tokio::spawn(routes.serve(incoming, remote.events.clone()));
+            let connection = Arc::new(connection);
+            terminal.link.set(Some(connection.clone()));
+            let outcome = shell::run(&shell, (&connection, &mut remote)).await;
+            terminal.link.set(None);
+            outcome
+        }
         Err(failure) => Err(failure),
     };
     let reason = match outcome {
@@ -34,4 +77,22 @@ async fn run(plan: SshPlan, mut remote: Remote) {
         Err(failure) => Some(failure.0),
     };
     remote.events.send(Event::Closed(reason));
+}
+
+/// What the terminal forwards, as far as this computer allows; what it can't is a status line.
+fn forwarding(plan: &SshPlan, events: &Events) -> (Routes, Shell) {
+    let x11 = match plan.x11.then(x11::Forwarding::from_env) {
+        Some(Ok(forwarding)) => Some(Arc::new(forwarding)),
+        Some(Err(why)) => {
+            events.status(format!("X11 isn't forwarded: {why}."));
+            None
+        }
+        None => None,
+    };
+    let agent = plan.forward_agent && std::env::var_os("SSH_AUTH_SOCK").is_some();
+    if plan.forward_agent && !agent {
+        events.status("The agent isn't forwarded: no SSH agent is running here.");
+    }
+    let shell = Shell { command: plan.command.clone(), x11: x11.as_ref().map(|f| f.request()), agent };
+    (Routes { x11, agent, ..Routes::default() }, shell)
 }

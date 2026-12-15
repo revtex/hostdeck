@@ -1,0 +1,6 @@
+# Files left out of the maintainability measures, one glob per line, each with its reason.
+# Approved by the user (milestone 4).
+
+# Only russh's client::Handler callbacks, whose signatures (up to 7 parameters) are fixed by
+# the russh trait; each is a one-line hand-off to code that is measured.
+crates/hostdeck-ssh/src/handler.rs

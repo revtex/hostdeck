@@ -25,7 +25,8 @@ const RECONNECT_DELAY: u32 = 5;
 pub struct SshPanes(RefCell<HashMap<String, Link>>);
 
 enum Link {
-    Live(mpsc::UnboundedSender<Command>),
+    /// The session's commands, and its connection for the file browser.
+    Live(mpsc::UnboundedSender<Command>, hostdeck_ssh::Link),
     Down,
 }
 
@@ -35,8 +36,16 @@ impl SshPanes {
     }
 
     fn send(&self, terminal: &vte::Terminal, command: Command) {
-        if let Some(Link::Live(commands)) = self.0.borrow().get(terminal.widget_name().as_str()) {
+        if let Some(Link::Live(commands, _)) = self.0.borrow().get(terminal.widget_name().as_str()) {
             let _ = commands.send(command);
+        }
+    }
+
+    /// The connection behind an SSH pane, for the file browser.
+    pub fn files_link(&self, name: &str) -> Option<hostdeck_ssh::Link> {
+        match self.0.borrow().get(name) {
+            Some(Link::Live(_, link)) => Some(link.clone()),
+            _ => None,
         }
     }
 
@@ -46,7 +55,7 @@ impl SshPanes {
 
     /// Ends the pane's session, if it has one.
     pub fn close(&self, name: &str) {
-        if let Some(Link::Live(commands)) = self.0.borrow_mut().remove(name) {
+        if let Some(Link::Live(commands, _)) = self.0.borrow_mut().remove(name) {
             let _ = commands.send(Command::Close);
         }
     }
@@ -101,10 +110,10 @@ fn connect(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
         Ok(plan) => plan,
         Err(problem) => return ended(ui, terminal, &problem),
     };
-    let session = hostdeck_ssh::start(ui.background.handle(), plan.clone());
+    let (session, files) = hostdeck_ssh::start(ui.background.handle(), plan.clone());
     let (cols, rows) = size_of(terminal);
     let _ = session.commands.send(Command::Resize { cols, rows });
-    ui.ssh.set(terminal, Link::Live(session.commands));
+    ui.ssh.set(terminal, Link::Live(session.commands, files));
     let follower = Follower {
         ui: Rc::downgrade(ui),
         terminal: terminal.downgrade(),
@@ -117,6 +126,7 @@ fn connect(ui: &Rc<Ui>, terminal: &vte::Terminal, spec: &Spec) {
 /// Shows why the session ended and leaves the pane waiting for Enter.
 fn ended(ui: &Ui, terminal: &vte::Terminal, reason: &str) {
     ui.ssh.set(terminal, Link::Down);
+    ui.files.pane_gone(terminal.widget_name().as_str());
     terminal.feed(ended_message(reason).as_bytes());
 }
 
@@ -136,7 +146,10 @@ impl Follower {
             let (Some(ui), Some(terminal)) = (self.ui.upgrade(), self.terminal.upgrade()) else { return };
             match event {
                 Event::Status(text) => terminal.feed(status_line(&text).as_bytes()),
-                Event::Connected => self.connected = true,
+                Event::Connected => {
+                    self.connected = true;
+                    crate::files_view::pane_connected(&ui, &terminal);
+                }
                 Event::Output(bytes) => terminal.feed(&bytes),
                 Event::Ask(question, reply) => {
                     Asker { parent: terminal.upcast(), ui }.answer(question, reply).await

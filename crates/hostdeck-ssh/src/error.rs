@@ -52,6 +52,17 @@ impl From<russh::Error> for Failure {
     }
 }
 
+impl From<russh_sftp::client::error::Error> for Failure {
+    fn from(error: russh_sftp::client::error::Error) -> Failure {
+        match error {
+            russh_sftp::client::error::Error::Status(status) if !status.error_message.is_empty() => {
+                Failure(status.error_message)
+            }
+            other => Failure(other.to_string()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

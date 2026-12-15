@@ -8,10 +8,12 @@ use hostdeck_core::ssh_plan::{Hop, SshPlan};
 use hostdeck_session::Events;
 use russh::client::{self, Handle};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::auth;
 use crate::error::Failure;
 use crate::host_keys::HostCheck;
+use crate::incoming::Incoming;
 use crate::proxy;
 
 /// Keepalives that may go unanswered before the connection counts as lost.
@@ -23,23 +25,28 @@ pub struct Connection {
     _jumps: Vec<Handle<HostCheck>>,
 }
 
-/// Connects and logs in to every hop of `plan`.
-pub async fn open(plan: &SshPlan, events: &Events) -> Result<Connection, Failure> {
-    let config = Arc::new(config(plan.keepalive));
+/// Connects and logs in to every hop of `plan`. Channels the target opens to us (X11, agent,
+/// remote tunnels) come out of the receiver.
+pub async fn open(
+    plan: &SshPlan,
+    events: &Events,
+) -> Result<(Connection, UnboundedReceiver<Incoming>), Failure> {
+    let (incoming, receiver) = mpsc::unbounded_channel();
+    let dial = Dial { config: Arc::new(config(plan.keepalive)), events, incoming };
     let mut hops = plan.jumps.iter().chain(std::iter::once(&plan.target));
     let first = hops.next().unwrap_or(&plan.target);
     events.status(format!("Connecting to {}…", describe(first)));
     let stream = proxy::connect(plan.proxy.as_ref(), (&first.host, first.port))
         .await
         .map_err(|e| e.on(&first.label))?;
-    let mut current = (handshake(config.clone(), stream, first, events).await?, first);
+    let mut current = (dial.handshake(stream, first).await?, first);
     let mut jumps = Vec::new();
     for hop in hops {
         events.status(format!("Connecting to {} through {}…", describe(hop), current.1.label));
-        let next = through(&current.0, config.clone(), hop, events).await?;
+        let next = dial.through(&current.0, hop).await?;
         jumps.push(std::mem::replace(&mut current, (next, hop)).0);
     }
-    Ok(Connection { target: current.0, _jumps: jumps })
+    Ok((Connection { target: current.0, _jumps: jumps }, receiver))
 }
 
 fn config(keepalive: u32) -> client::Config {
@@ -59,31 +66,36 @@ fn describe(hop: &Hop) -> String {
     }
 }
 
-/// Opens `hop` through the connection `via`.
-async fn through(
-    via: &Handle<HostCheck>,
+/// What every hop's handshake shares.
+struct Dial<'a> {
     config: Arc<client::Config>,
-    hop: &Hop,
-    events: &Events,
-) -> Result<Handle<HostCheck>, Failure> {
-    let port = u32::from(hop.port);
-    let channel = via.channel_open_direct_tcpip(hop.host.as_str(), port, "127.0.0.1", 0).await;
-    let channel = channel.map_err(|e| Failure::from(e).on(&format!("reaching {}", hop.label)))?;
-    handshake(config, channel.into_stream(), hop, events).await
+    events: &'a Events,
+    incoming: UnboundedSender<Incoming>,
 }
 
-/// The SSH handshake and login on an open stream.
-async fn handshake<S>(
-    config: Arc<client::Config>,
-    stream: S,
-    hop: &Hop,
-    events: &Events,
-) -> Result<Handle<HostCheck>, Failure>
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
-    let check = HostCheck { host: hop.host.clone(), port: hop.port, events: events.clone() };
-    let mut session = client::connect_stream(config, stream, check).await.map_err(|e| e.on(&hop.label))?;
-    auth::login(&mut session, hop, events).await.map_err(|e| e.on(&hop.label))?;
-    Ok(session)
+impl Dial<'_> {
+    /// Opens `hop` through the connection `via`.
+    async fn through(&self, via: &Handle<HostCheck>, hop: &Hop) -> Result<Handle<HostCheck>, Failure> {
+        let port = u32::from(hop.port);
+        let channel = via.channel_open_direct_tcpip(hop.host.as_str(), port, "127.0.0.1", 0).await;
+        let channel = channel.map_err(|e| Failure::from(e).on(&format!("reaching {}", hop.label)))?;
+        self.handshake(channel.into_stream(), hop).await
+    }
+
+    /// The SSH handshake and login on an open stream.
+    async fn handshake<S>(&self, stream: S, hop: &Hop) -> Result<Handle<HostCheck>, Failure>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let check = HostCheck {
+            host: hop.host.clone(),
+            port: hop.port,
+            events: self.events.clone(),
+            incoming: self.incoming.clone(),
+        };
+        let mut session =
+            client::connect_stream(self.config.clone(), stream, check).await.map_err(|e| e.on(&hop.label))?;
+        auth::login(&mut session, hop, self.events).await.map_err(|e| e.on(&hop.label))?;
+        Ok(session)
+    }
 }

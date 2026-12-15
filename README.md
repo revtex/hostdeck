@@ -2,7 +2,7 @@
 
 A modern, fast, open-source connection manager for Linux. Hostdeck keeps all your servers and devices in one searchable tree, and opens each one in a tab: SSH terminals with a file browser and tunnels beside them, RDP and VNC desktops, Telnet, serial ports, Mosh, local shells, and Docker or Kubernetes containers. It is written in Rust with GTK4 and libadwaita, in the spirit of MobaXterm and Ásbrú Connection Manager.
 
-**Status: early development.** You can organise connections in folders and open local terminals and SSH sessions in tabs and split panes. SFTP, tunnels and the other protocols come in the next milestones. [docs/roadmap.md](docs/roadmap.md) shows the plan, and [docs/features.md](docs/features.md) tracks every feature.
+**Status: early development.** You can organise connections in folders and open local terminals and SSH sessions in tabs and split panes, with a file browser, tunnels and X11 and agent forwarding. The other protocols come in the next milestones. [docs/roadmap.md](docs/roadmap.md) shows the plan, and [docs/features.md](docs/features.md) tracks every feature.
 
 ## Install
 
@@ -32,6 +32,14 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 - Credential profiles (Preferences → Connections) hold a user name, key file and password that many connections can share. They're kept in `~/.config/hostdeck/credentials.toml`, with the password in the keyring.
 - When a session ends, press Enter in its pane to connect again. With Reconnect on, a dropped connection comes back by itself.
 
+### Files and tunnels
+
+- The **Files** page at the bottom of the sidebar shows the server of the SSH terminal you last clicked in, over SFTP on the same login. Each row's menu downloads, renames or deletes; the header makes folders and uploads. Drop files on the list to upload them. Transfers show under the list with progress and a cancel button.
+- Click a file to edit it in your usual app for its type; every save goes back to the server. The copy stays in `~/.cache/hostdeck/edit/` while Hostdeck runs.
+- The target button follows the terminal's folder, when the remote shell reports it (many shells do through OSC 7; for others add `printf '\e]7;file://%s%s\a' "$HOSTNAME" "$PWD"` to the prompt).
+- **Tunnels** (main menu) are saved with an SSH connection: Local (a port here reaches a host the server can reach), Remote (a port on the server reaches a host here) or SOCKS proxy. Each one's switch opens its own connection, so it keeps running when you close terminals.
+- **Forward X11** and **Forward Agent** are under a connection's or folder's settings. Switch them on only for servers you trust: anyone with root there can use your display or your keys while you are connected. X11 needs `xauth` on the server.
+
 | Shortcut | What it does |
 | --- | --- |
 | Ctrl+Shift+T | new local terminal |
@@ -51,6 +59,8 @@ Hostdeck has SSH, SFTP, Telnet, serial, VNC and RDP built in. These optional pro
 
 | Program | Needed for | Status |
 | --- | --- | --- |
+| an X server (`DISPLAY`) | X11 forwarding | done |
+| an SSH agent (`SSH_AUTH_SOCK`) | agent forwarding, agent logins | done |
 | `mosh-client` | Mosh connections | planned |
 | `docker` | Docker container terminals | planned |
 | `kubectl` | Kubernetes pod terminals | planned |

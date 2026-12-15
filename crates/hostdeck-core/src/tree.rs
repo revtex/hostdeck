@@ -88,6 +88,12 @@ impl Tree {
         Ok(())
     }
 
+    /// The connection with this id, to change in place.
+    pub fn connection_mut(&mut self, id: &str) -> Option<&mut Connection> {
+        let (path, _) = self.find(id)?;
+        self.folder_mut(&path).ok()?.connections.iter_mut().find(|c| c.id == id)
+    }
+
     /// Takes the connection with this id out of the tree.
     pub fn remove_connection(&mut self, id: &str) -> Result<Connection, TreeError> {
         let (path, _) = self.find(id).ok_or(TreeError::NoSuchConnection)?;

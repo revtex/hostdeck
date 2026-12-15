@@ -18,7 +18,7 @@ type OnItem = fn(&Rc<Ui>, Item);
 type Entry<F> = (&'static str, F);
 
 /// Actions that need nothing but the window.
-const SIMPLE: [Entry<Simple>; 9] = [
+const SIMPLE: [Entry<Simple>; 10] = [
     ("new-local", commands::open_local),
     ("new-connection", |ui| editor::edit(ui, editor::Target::New(commands::target_folder(ui)))),
     ("new-folder", |ui| folder_editor::edit(ui, folder_editor::Target::New(commands::target_folder(ui)))),
@@ -32,6 +32,7 @@ const SIMPLE: [Entry<Simple>; 9] = [
     }),
     ("toggle-sidebar", |ui| ui.split_view.set_show_sidebar(!ui.split_view.shows_sidebar())),
     ("preferences", crate::prefs::show),
+    ("tunnels", crate::tunnel_manager::show),
     ("about", crate::about::show),
 ];
 

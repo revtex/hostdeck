@@ -4,7 +4,11 @@ mod about;
 mod actions;
 mod background;
 mod commands;
+mod edit_remote;
 mod editor;
+mod files_actions;
+mod files_rows;
+mod files_view;
 mod folder_editor;
 mod form;
 mod items;
@@ -21,6 +25,10 @@ mod ssh_pane;
 mod state;
 mod tabs;
 mod terminal;
+mod transfers;
+mod tunnel_form;
+mod tunnel_manager;
+mod tunnels;
 mod ui;
 mod window;
 
@@ -42,9 +50,13 @@ pub fn run() -> ExitCode {
     let app = adw::Application::builder().application_id(naming::app_id()).build();
     // Keeps the main window's context alive as long as the app runs.
     let keep: Rc<RefCell<Option<Rc<ui::Ui>>>> = Rc::default();
-    app.connect_startup(|_| load_css());
+    app.connect_startup(|_| {
+        load_css();
+        edit_remote::clean_up_stale();
+    });
     app.connect_activate(move |app| activate(app, &keep));
     let status = app.run_with_args::<&str>(&[]);
+    edit_remote::clean_up();
     if status == gtk::glib::ExitCode::SUCCESS { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 

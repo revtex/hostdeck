@@ -28,3 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keepalive, automatic reconnect after a dropped connection, and Enter to reconnect after any error.
 - Passwords and key passphrases saved in the system keyring when asked, and a Forget Saved Passwords menu item.
 - Credential profiles (user, key file and keyring password) shared by many connections, managed in Preferences.
+- Files page in the sidebar: browse the focused SSH terminal's server over SFTP, make folders, rename, delete, and follow the terminal's folder when its shell reports it.
+- Transfer queue with progress and cancel: download with a save dialog, upload with a file picker or by dropping files on the list. Downloads appear only when complete.
+- Edit-in-place: opening a remote file opens it in the desktop's app for its type and uploads every save.
+- Tunnels manager (main menu → Tunnels): saved local, remote and SOCKS tunnels per SSH connection, each switched on and off on its own, with why one stopped.
+- X11 and agent forwarding, switched on per connection or folder (off by default).

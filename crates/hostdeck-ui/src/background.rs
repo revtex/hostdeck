@@ -29,6 +29,11 @@ impl Background {
         self.runtime.handle()
     }
 
+    /// Runs `job` on the network threads; `None` if it panicked.
+    pub async fn run<T: Send + 'static>(&self, job: impl Future<Output = T> + Send + 'static) -> Option<T> {
+        self.runtime.spawn(job).await.ok()
+    }
+
     /// The secret saved under `key`, if any.
     pub async fn secret(&self, key: String) -> Option<String> {
         let secrets = self.secrets.clone();

@@ -1,39 +1,53 @@
-//! Checking the server's host key against the known-hosts file, and asking the user about a
-//! host seen for the first time. A changed key is refused outright.
+//! What the `russh` handler (`handler.rs`) does for one server: checking its host key against
+//! the known-hosts file (asking about a host seen for the first time, refusing a changed key),
+//! showing its banner, and passing on the channels it opens to us (X11, agent, remote forwards).
 
 use std::path::Path;
 
 use hostdeck_core::naming;
 use hostdeck_session::{Answer, Event, Events, Question};
-use russh::client;
+use russh::ChannelOpenFailure;
+use russh::client::ChannelOpenHandle;
 use russh::keys::{self, HashAlg, PublicKey, PublicKeyOrCertificate};
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::error::Failure;
+use crate::incoming::Incoming;
 
-/// The `russh` handler for one server: checks its key and shows its login banner.
+/// The `russh` handler for one server.
 pub struct HostCheck {
     pub host: String,
     pub port: u16,
     pub events: Events,
+    /// Where channels the server opens go.
+    pub incoming: UnboundedSender<Incoming>,
 }
 
-impl client::Handler for HostCheck {
-    type Error = Failure;
-
-    async fn check_server_key(&mut self, key: &PublicKeyOrCertificate) -> Result<bool, Failure> {
+impl HostCheck {
+    /// The server's key, which may be a certificate.
+    pub async fn check_key(&self, key: &PublicKeyOrCertificate) -> Result<bool, Failure> {
         let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
             return Err("the server offers a host certificate, which Hostdeck can't check yet".into());
         };
         self.check(key).await
     }
 
-    async fn auth_banner(&mut self, banner: &str, _: &mut client::Session) -> Result<(), Failure> {
+    /// Shows the server's login banner in the terminal.
+    pub fn banner(&self, banner: &str) {
         self.events.send(Event::Output(banner.replace('\n', "\r\n").into_bytes()));
+    }
+
+    /// Accepts a channel the server opened and hands it on, or refuses it when nobody listens.
+    pub async fn pass(&self, item: Incoming, reply: ChannelOpenHandle) -> Result<(), Failure> {
+        if self.incoming.is_closed() {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+        } else {
+            reply.accept().await;
+            let _ = self.incoming.send(item);
+        }
         Ok(())
     }
-}
 
-impl HostCheck {
     async fn check(&self, key: &PublicKey) -> Result<bool, Failure> {
         let path = naming::known_hosts();
         match keys::check_known_hosts_path(&self.host, self.port, key, &path) {

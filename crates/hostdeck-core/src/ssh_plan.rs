@@ -37,6 +37,10 @@ pub struct SshPlan {
     /// Run this instead of a login shell.
     pub command: Option<String>,
     pub reconnect: bool,
+    /// Forward X11 to this computer's display.
+    pub x11: bool,
+    /// Let the server use this computer's SSH agent.
+    pub forward_agent: bool,
 }
 
 /// What a plan is made from besides the connection itself.
@@ -66,6 +70,8 @@ pub fn plan(context: &Context, target: &Target) -> Result<SshPlan, String> {
         keepalive: settings.keepalive.unwrap_or(DEFAULT_KEEPALIVE),
         command: settings.command.clone().filter(|c| !c.trim().is_empty()),
         reconnect: settings.reconnect.unwrap_or(false),
+        x11: settings.x11.unwrap_or(false),
+        forward_agent: settings.forward_agent.unwrap_or(false),
     })
 }
 

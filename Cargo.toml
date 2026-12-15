@@ -35,7 +35,9 @@ russh = { version = "0.66.1", default-features = false, features = [
     "key-rsa",
 ] }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+# SFTP over a russh channel; the optional async-trait feature is left off.
+russh-sftp = { version = "4.0.0", default-features = false }
+tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml = "1"
 vte = { package = "vte4", version = "0.10" }
 

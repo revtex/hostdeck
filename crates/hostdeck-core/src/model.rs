@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tunnel::Tunnel;
+
 /// How a connection talks to its host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,6 +108,12 @@ pub struct Settings {
     /// Connect again by itself when the connection drops (SSH).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reconnect: Option<bool>,
+    /// Let remote programs open windows on this display (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x11: Option<bool>,
+    /// Let the server use this computer's SSH agent (SSH).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forward_agent: Option<bool>,
 }
 
 impl Settings {
@@ -123,6 +131,8 @@ impl Settings {
             credentials: self.credentials.clone().or_else(|| parent.credentials.clone()),
             keepalive: self.keepalive.or(parent.keepalive),
             reconnect: self.reconnect.or(parent.reconnect),
+            x11: self.x11.or(parent.x11),
+            forward_agent: self.forward_agent.or(parent.forward_agent),
         }
     }
 }
@@ -142,6 +152,9 @@ pub struct Connection {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notes: String,
     pub settings: Settings,
+    /// Port forwards that run over this connection (SSH), started from the tunnel manager.
+    #[serde(rename = "tunnel", skip_serializing_if = "Vec::is_empty")]
+    pub tunnels: Vec<Tunnel>,
 }
 
 impl Connection {

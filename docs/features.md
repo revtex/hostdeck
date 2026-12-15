@@ -12,7 +12,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | --- | --- | --- | --- | --- |
 | Local shell terminal | both | done | 2 | VTE runs the user's shell, or a saved command in a saved folder |
 | SSH terminal | both | done | 3 | Built-in (`russh`), no `ssh` binary needed; resizes, splits, the saved command instead of a shell |
-| SFTP file browser | both | missing | 4 | Beside the terminal, over the same connection |
+| SFTP file browser | both | done | 4 | A Files page in the sidebar, over the focused terminal's connection: browse, new folder, rename, delete (folders with their contents) |
 | SCP transfers | MobaXterm | won't do | | SFTP covers it; OpenSSH has deprecated the SCP protocol |
 | Telnet | both | missing | 5 | Written in-house |
 | Serial (RS-232, USB serial) | both | missing | 5 | `serialport` |
@@ -41,13 +41,13 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 | Jump hosts, chained | both | partial | 3 | SSH through any number of jump hosts (saved connections or `user@host:port`); a jump host's own jump setting isn't followed. Telnet, RDP and VNC through a gateway come with those protocols |
 | SOCKS / HTTP proxy per connection, global default | both | partial | 3 | SOCKS5 and HTTP CONNECT, per connection or folder and a default in Preferences; no proxy logins yet; tested against fake proxies only |
 | Keepalive, keep-alive string, auto-reconnect | both | partial | 3 | Keepalive (default 30 s) and auto-reconnect done; the keep-alive string is missing |
-| Agent forwarding | both | missing | 4 | |
-| X11 forwarding to the local display | both | missing | 4 | Linux already has an X server (or Xwayland); no built-in X server needed |
-| Local, remote and dynamic (SOCKS) port forwards | both | missing | 4 | |
-| Graphical tunnel manager: saved tunnels, start/stop, status | MobaXterm | missing | 4 | |
-| SFTP browser follows the terminal's folder | MobaXterm | missing | 4 | Where the remote shell reports it (OSC 7) |
-| Edit a remote file locally, upload on save | MobaXterm | missing | 4 | Opens in the user's own editor |
-| Drag-and-drop transfers with a queue | MobaXterm | missing | 4 | |
+| Agent forwarding | both | done | 4 | Per connection or folder, off by default; tested with `ssh-add -l` through the forwarded socket |
+| X11 forwarding to the local display | both | done | 4 | Per connection or folder, off by default, with a fake cookie for the server; a server's refusal is reported. Tested with `xclock`. Linux already has an X server (or Xwayland) |
+| Local, remote and dynamic (SOCKS) port forwards | both | done | 4 | Saved per SSH connection; each runs on its own connection; SOCKS5 without login |
+| Graphical tunnel manager: saved tunnels, start/stop, status | MobaXterm | done | 4 | Main menu → Tunnels: add, edit, delete, a switch per tunnel, and why one stopped |
+| SFTP browser follows the terminal's folder | MobaXterm | done | 4 | Where the remote shell reports it (OSC 7); a toggle on the Files page |
+| Edit a remote file locally, upload on save | MobaXterm | done | 4 | Opens in the desktop's app for the file type; each save is uploaded; copies are kept in a private cache folder and removed |
+| Drag-and-drop transfers with a queue | MobaXterm | partial | 4 | Queue with progress and cancel; uploads by drop or file picker, downloads by file picker. Dropping files in is built but not tested on screen; dragging files out to the desktop and folder transfers are missing |
 | Key generator | MobaXterm | missing | 8 | |
 | Zmodem | Tabby | missing | later | |
 

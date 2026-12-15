@@ -110,12 +110,12 @@ When the user requests a durable behavior change, record it here or in the relev
 | Path | What it covers |
 | --- | --- |
 | [crates/hostdeck-app/AGENTS.md](crates/hostdeck-app/AGENTS.md) | The `hostdeck` binary: command line and desktop integration. It stays thin and starts the UI from `hostdeck-ui`. |
-| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick connect, proxies, SSH plans, app settings, terminal colours. No GUI toolkit, no external programs. |
+| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, credential profiles, search, quick connect, proxies, SSH plans, saved tunnels, remote paths, app settings, terminal colours. No GUI toolkit, no external programs. |
 | [crates/hostdeck-import/AGENTS.md](crates/hostdeck-import/AGENTS.md) | Parsers from other tools' files (`~/.ssh/config`) into connections. |
 | [crates/hostdeck-store/AGENTS.md](crates/hostdeck-store/AGENTS.md) | The TOML files on disk: connection tree, credential profiles, app settings, ids. |
 | [crates/hostdeck-secrets/AGENTS.md](crates/hostdeck-secrets/AGENTS.md) | Passwords and passphrases in the Secret Service keyring (a keyring file in test runs). |
 | [crates/hostdeck-session/AGENTS.md](crates/hostdeck-session/AGENTS.md) | The messages between a running session and the window. |
-| [crates/hostdeck-ssh/AGENTS.md](crates/hostdeck-ssh/AGENTS.md) | The built-in SSH client: proxies, jump hosts, host keys, logins, the terminal session. |
-| [crates/hostdeck-ui/AGENTS.md](crates/hostdeck-ui/AGENTS.md) | The GTK4/libadwaita window: sidebar, tabs and splits, terminals, dialogs, theming. |
+| [crates/hostdeck-ssh/AGENTS.md](crates/hostdeck-ssh/AGENTS.md) | The built-in SSH client: proxies, jump hosts, host keys, logins, the terminal session, SFTP, tunnels, X11 and agent forwarding. |
+| [crates/hostdeck-ui/AGENTS.md](crates/hostdeck-ui/AGENTS.md) | The GTK4/libadwaita window: sidebar, files page and transfers, tabs and splits, terminals, dialogs, tunnels manager, theming. |
 
 Other docs: [README.md](README.md) (use and install), [docs/architecture.md](docs/architecture.md) (how the parts fit), [docs/features.md](docs/features.md) (feature checklist), [docs/roadmap.md](docs/roadmap.md) (milestones and test servers), [docs/STANDARD.md](docs/STANDARD.md) (the base standard).

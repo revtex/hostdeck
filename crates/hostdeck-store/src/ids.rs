@@ -1,4 +1,4 @@
-//! New connection ids: 128 random bits as hex, from the kernel's random source.
+//! New ids for connections, tunnels and profiles: 128 random bits as hex, from the kernel's random source.
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -29,8 +29,8 @@ fn fallback_bytes() -> [u8; 16] {
     bytes
 }
 
-/// Gives every connection without an id, or with an id another one already has, a new one.
-/// Returns how many ids it changed.
+/// Gives every connection and tunnel without an id, or with an id another one already has, a
+/// new one. Returns how many ids it changed.
 pub fn ensure_ids(folder: &mut Folder) -> usize {
     ensure(folder, &mut HashSet::new())
 }
@@ -38,23 +38,29 @@ pub fn ensure_ids(folder: &mut Folder) -> usize {
 fn ensure(folder: &mut Folder, seen: &mut HashSet<String>) -> usize {
     let mut changed = 0;
     for connection in &mut folder.connections {
-        if connection.id.is_empty() || !seen.insert(connection.id.clone()) {
-            connection.id = new_id();
-            seen.insert(connection.id.clone());
-            changed += 1;
+        changed += usize::from(fresh(&mut connection.id, seen));
+        for tunnel in &mut connection.tunnels {
+            changed += usize::from(fresh(&mut tunnel.id, seen));
         }
     }
     changed + folder.folders.iter_mut().map(|f| ensure(f, seen)).sum::<usize>()
+}
+
+/// Replaces `id` when it is empty or already taken; `true` when it did.
+fn fresh(id: &mut String, seen: &mut HashSet<String>) -> bool {
+    if !id.is_empty() && seen.insert(id.clone()) {
+        return false;
+    }
+    *id = new_id();
+    seen.insert(id.clone());
+    true
 }
 
 /// The same for credential profiles.
 pub fn ensure_profile_ids(profiles: &mut [CredentialProfile]) {
     let mut seen = HashSet::new();
     for profile in profiles {
-        if profile.id.is_empty() || !seen.insert(profile.id.clone()) {
-            profile.id = new_id();
-            seen.insert(profile.id.clone());
-        }
+        fresh(&mut profile.id, &mut seen);
     }
 }
 
@@ -62,6 +68,7 @@ pub fn ensure_profile_ids(profiles: &mut [CredentialProfile]) {
 mod tests {
     use super::*;
     use hostdeck_core::model::{Connection, Protocol};
+    use hostdeck_core::tunnel::Tunnel;
 
     #[test]
     fn ids_are_hex_and_differ() {
@@ -85,6 +92,9 @@ mod tests {
         assert_eq!(root.connections[0].id, "same");
         assert_ne!(root.folders[0].connections[0].id, "same");
         assert_eq!(ensure_ids(&mut root), 0);
+        root.connections[0].tunnels = vec![Tunnel::default()];
+        assert_eq!(ensure_ids(&mut root), 1);
+        assert!(!root.connections[0].tunnels[0].id.is_empty());
     }
 
     #[test]
