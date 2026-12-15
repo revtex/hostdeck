@@ -113,13 +113,17 @@ fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
     Fields {
         name: form::entry("Name", Some(&base.name)),
         tags: form::entry("Tags (comma-separated)", Some(&base.tags.join(", "))),
-        form: SettingsForm::new(&base.settings, (&ui.state.borrow().profiles, &ui.state.borrow().macros)),
+        form: form_for(&base.settings, &ui.state.borrow()),
         protocol,
         folder: folder_row,
         folders,
         base,
         template: None,
     }
+}
+
+fn form_for(settings: &hostdeck_core::model::Settings, state: &crate::state::State) -> SettingsForm {
+    SettingsForm::new(settings, (&state.profiles, &state.macros, &crate::key_picker::known(state)))
 }
 
 fn general_group(fields: &Fields) -> adw::PreferencesGroup {

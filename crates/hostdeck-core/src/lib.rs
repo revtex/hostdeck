@@ -10,6 +10,7 @@ pub mod exec;
 pub mod freerdp;
 pub mod ftp_plan;
 pub mod key_art;
+pub mod key_choices;
 pub mod key_files;
 pub mod key_usage;
 pub mod keygen;

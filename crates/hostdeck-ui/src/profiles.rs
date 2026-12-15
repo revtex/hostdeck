@@ -1,6 +1,7 @@
 //! Credential profiles in the preferences: the list (add, edit, delete) and the dialog for one
 //! profile. A profile's password goes to the keyring under the profile's id, never to a file.
 
+use crate::key_picker::{KeyPicker, Known};
 use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
@@ -120,7 +121,7 @@ impl List {
         let title = if existing.is_some() { "Edit Profile" } else { "New Profile" };
         let profile = existing
             .unwrap_or_else(|| CredentialProfile { id: hostdeck_store::new_id(), ..Default::default() });
-        let form = Rc::new(ProfileForm::new(&profile));
+        let form = Rc::new(ProfileForm::new(&profile, &crate::key_picker::known(&ui.state.borrow())));
         let page = form.page(&ui, id.map(|_| profile.id.as_str()));
         let list = self.clone();
         let dialog = form::dialog(title, &page, move || {
@@ -170,16 +171,20 @@ fn forget_row(ui: &Rc<Ui>, id: &str) -> adw::ButtonRow {
 struct ProfileForm {
     name: adw::EntryRow,
     user: adw::EntryRow,
-    key: adw::EntryRow,
+    key: KeyPicker,
     password: adw::PasswordEntryRow,
 }
 
 impl ProfileForm {
-    fn new(profile: &CredentialProfile) -> ProfileForm {
+    fn new(profile: &CredentialProfile, keys: &Known) -> ProfileForm {
         ProfileForm {
             name: form::entry("Name", Some(&profile.name)),
             user: form::entry("User Name", profile.user.as_deref()),
-            key: form::entry("Key File", profile.identity_file.as_deref()),
+            key: KeyPicker::new(
+                ("Key File", "None (the default keys)"),
+                profile.identity_file.as_deref(),
+                keys,
+            ),
             password: adw::PasswordEntryRow::builder()
                 .title("New Password (empty keeps the saved one)")
                 .build(),
@@ -192,7 +197,7 @@ impl ProfileForm {
         page.add(&form::group(
             "Profile",
             "",
-            &[self.name.upcast_ref(), self.user.upcast_ref(), self.key.upcast_ref()],
+            &[self.name.upcast_ref(), self.user.upcast_ref(), self.key.row.upcast_ref()],
         ));
         let note = "Saved in the keyring or the vault (see Passwords), never in Hostdeck's connection files.";
         let password = form::group("Password", note, &[self.password.upcast_ref()]);
@@ -206,7 +211,7 @@ impl ProfileForm {
         let name = form::text(&self.name).ok_or("The profile needs a name")?;
         let password = Some(self.password.text().to_string()).filter(|p| !p.is_empty());
         let user = form::text(&self.user);
-        Ok((CredentialProfile { name, user, identity_file: form::text(&self.key), ..profile }, password))
+        Ok((CredentialProfile { name, user, identity_file: self.key.value(), ..profile }, password))
     }
 }
 

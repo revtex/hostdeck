@@ -37,6 +37,7 @@ mod key_entries;
 mod key_list;
 mod key_manager;
 mod key_pages;
+mod key_picker;
 mod key_row;
 mod keygen_dialog;
 mod keyring;

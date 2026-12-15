@@ -55,6 +55,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
   - **Import…** copies a key from anywhere into `~/.ssh`. A PuTTY key (`.ppk`, from any PuTTY version) becomes an OpenSSH key with the same passphrase; the `.ppk` itself works as a key file too.
   - A key's buttons: **Copy to Server** (log in over a saved connection, perhaps with its password one last time, and add the key to `~/.ssh/authorized_keys` there, as `ssh-copy-id` does), **Copy Public Key**, and a menu with **Change Passphrase…** (set, change or remove it; for PuTTY keys, **Convert…** instead), **Show in Files** and **Move to Trash…** (the key and its `.pub`, after saying which connections use it).
   - A key file connections name that isn't here, such as `C:\keys\web.ppk` from imported PuTTY or MobaXterm sessions, has its own page: **Use** a local key with the same name (or the OpenSSH copy converted from it), or **Choose Key File…**.
+- A connection's, folder's or credential profile's key file is picked from a list of the keys Hostdeck knows (those in `~/.ssh` with their type, and key files other connections use), searched by typing; **Other Key File…** picks any file.
 - Credential profiles (Preferences → Connections) hold a user name, key file and password that many connections can share. They're kept in `~/.config/hostdeck/credentials.toml`, with the password in the keyring.
 - When a session ends, press Enter in its pane to connect again. With Reconnect on, a dropped connection comes back by itself.
 

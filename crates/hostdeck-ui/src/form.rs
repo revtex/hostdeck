@@ -32,6 +32,21 @@ pub fn combo(title: &str, labels: &[&str]) -> adw::ComboRow {
     adw::ComboRow::builder().title(title).model(&gtk::StringList::new(labels)).build()
 }
 
+/// A drop-down of `labels` that can be searched by typing any part of a label, for long lists.
+pub fn searchable_choice(title: &str, labels: &[&str]) -> adw::ComboRow {
+    let text =
+        gtk::PropertyExpression::new(gtk::StringObject::static_type(), None::<gtk::Expression>, "string");
+    let choice = adw::ComboRow::builder()
+        .title(title)
+        .model(&gtk::StringList::new(labels))
+        .expression(&text)
+        .enable_search(true)
+        .search_match_mode(gtk::StringFilterMatchMode::Substring)
+        .build();
+    crate::a11y::name_search(&choice, &format!("Search {}", title.to_lowercase()));
+    choice
+}
+
 /// The row's text, trimmed; `None` when empty.
 pub fn text(row: &adw::EntryRow) -> Option<String> {
     Some(row.text().trim().to_string()).filter(|t| !t.is_empty())

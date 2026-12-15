@@ -22,7 +22,7 @@ pub fn copy_to_server(ui: &Rc<Ui>, line: &str) {
         return ui.toast("Save an SSH connection first: the key is copied over its login");
     }
     let labels: Vec<&str> = targets.iter().map(|(_, label)| label.as_str()).collect();
-    let choice = searchable_choice("Connection", &labels);
+    let choice = crate::form::searchable_choice("Connection", &labels);
     let body = "Logs in as the connection does (it may ask for the password one last time) and adds the key to \
                 ~/.ssh/authorized_keys there.";
     let dialog = alert(("Copy to Server", body), (&[choice.upcast_ref()], ("copy", "Copy")));
@@ -34,20 +34,6 @@ pub fn copy_to_server(ui: &Rc<Ui>, line: &str) {
         }
     });
     dialog.present(Some(&ui.window));
-}
-
-/// A drop-down of `labels` that can be searched by typing, for long lists.
-pub fn searchable_choice(title: &str, labels: &[&str]) -> adw::ComboRow {
-    let text =
-        gtk::PropertyExpression::new(gtk::StringObject::static_type(), None::<gtk::Expression>, "string");
-    let choice = adw::ComboRow::builder()
-        .title(title)
-        .model(&gtk::StringList::new(labels))
-        .expression(&text)
-        .enable_search(true)
-        .build();
-    crate::a11y::name_search(&choice, &format!("Search {}", title.to_lowercase()));
-    choice
 }
 
 /// Every saved SSH connection: its id, and its folders and name.

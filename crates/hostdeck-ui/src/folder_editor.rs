@@ -71,7 +71,10 @@ fn fields(ui: &Ui, target: &Target) -> Option<Fields> {
         name,
         parent: parent_row,
         parents,
-        form: SettingsForm::new(&settings, (&state.profiles, &state.macros)),
+        form: SettingsForm::new(
+            &settings,
+            (&state.profiles, &state.macros, &crate::key_picker::known(&state)),
+        ),
     })
 }
 
