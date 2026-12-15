@@ -1,7 +1,7 @@
-//! The Files page of the sidebar: the folders of the SSH terminal last clicked in, over its own
-//! connection (an SFTP channel beside the shell), or of an FTP connection opened from the
-//! sidebar (`ftp_open`). It can follow an SSH terminal's folder when the remote shell reports it
-//! (OSC 7). What can be done with files lives in `files_actions`.
+//! The Files page of the sidebar: the folders of the SSH terminal in use, over its own connection
+//! (an SFTP channel beside the shell), or of an FTP connection opened from the sidebar
+//! (`ftp_open`). Which one it shows is decided in `files_follow`; what can be done with files
+//! lives in `files_actions`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -11,10 +11,9 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use hostdeck_core::remote_path;
 use hostdeck_session::files::Entry;
-use hostdeck_ssh::Link;
-use vte::prelude::*;
 
 use crate::edit_remote::RemoteFile;
+use crate::files_follow::Following;
 use crate::remote_files::RemoteFiles;
 use crate::transfers::Transfers;
 use crate::ui::Ui;
@@ -31,6 +30,8 @@ pub struct FilesView {
     follow: gtk::ToggleButton,
     /// The source being browsed or connected to: a pane's name, or `ftp:` and a connection.
     wanted: RefCell<Option<String>>,
+    /// The pane in use, and where each was browsed.
+    pub following: Following,
     /// The command to run once the FTP connection shown is let go.
     pub after: RefCell<Option<crate::connect_prep::After>>,
     current: RefCell<Option<Browsing>>,
@@ -48,6 +49,9 @@ pub struct Browsing {
     pub files: Arc<RemoteFiles>,
     pub dir: String,
 }
+
+/// What an FTP connection's source starts with.
+pub const FTP: &str = "ftp:";
 
 /// A header button: icon, tooltip, action.
 type Button = (&'static str, &'static str, &'static str);
@@ -75,8 +79,7 @@ impl FilesView {
         let transfers = Transfers::new();
         let (widget, actions) = (adw::ToolbarView::new(), gio::SimpleActionGroup::new());
         widget.insert_action_group("files", Some(&actions));
-        widget.add_top_bar(&header(&title));
-        widget.add_top_bar(&path_bar(&path, &follow));
+        add_bars(&widget, [header(&title).upcast(), path_bar(&path, &follow).upcast()]);
         widget.set_content(Some(&stack));
         widget.add_bottom_bar(&transfers.widget);
         FilesView {
@@ -89,6 +92,7 @@ impl FilesView {
             stack,
             follow,
             wanted: RefCell::default(),
+            following: Following::default(),
             after: RefCell::default(),
             current: RefCell::default(),
             entries: RefCell::default(),
@@ -120,6 +124,11 @@ impl FilesView {
         self.current.borrow().clone()
     }
 
+    /// The name of the connection shown.
+    pub fn source_name(&self) -> glib::GString {
+        self.title.subtitle()
+    }
+
     /// The entry a row shows.
     pub fn entry(&self, index: i32) -> Option<Entry> {
         self.entries.borrow().get(usize::try_from(index).ok()?).cloned()
@@ -132,11 +141,44 @@ impl FilesView {
 
     /// Starts connecting to `source`, and shows the page; until it is ready the header says so.
     pub fn want(&self, source: &str, title: &str) {
-        self.wanted.replace(Some(source.to_string()));
-        self.after.replace(None);
-        self.title.set_subtitle(&format!("Connecting to {title}\u{2026}"));
+        self.following.rest();
+        self.switch_to(source, &format!("Connecting to {title}\u{2026}"));
         let stack = self.widget.ancestor(adw::ViewStack::static_type()).and_downcast::<adw::ViewStack>();
         stack.inspect(|s| s.set_visible_child(&self.widget));
+    }
+
+    /// Lets go of what is shown and waits for `source`. The old files go at once, so nothing can
+    /// be done to them under the new name.
+    pub fn switch_to(&self, source: &str, subtitle: &str) {
+        self.clear();
+        self.wanted.replace(Some(source.to_string()));
+        self.title.set_subtitle(subtitle);
+        self.stack.set_visible_child_name("list");
+    }
+
+    fn clear(&self) {
+        self.wanted.replace(None);
+        self.after.replace(None);
+        self.current.replace(None);
+        self.entries.replace(Vec::new());
+        self.list.remove_all();
+        self.path.set_text("");
+        self.title.set_subtitle("");
+        self.stack.set_visible_child_name("none");
+    }
+
+    /// The pane in use has no files to browse: show none. An FTP connection stays, as it has no
+    /// tab to come back to.
+    pub fn leave_pane(&self) {
+        let ftp = self.wanted.borrow().as_deref().is_some_and(|w| w.starts_with(FTP));
+        if !ftp {
+            self.clear();
+        }
+    }
+
+    /// Whether the page goes where the terminal's shell goes.
+    pub fn follows_shell(&self) -> bool {
+        self.follow.is_active()
     }
 
     /// Whether `source` is still the one wanted.
@@ -146,13 +188,9 @@ impl FilesView {
 
     /// The pane's connection ended or the pane closed: stop browsing it.
     pub fn pane_gone(&self, pane: &str) {
-        if self.wanted.borrow().as_deref() == Some(pane) {
-            self.wanted.replace(None);
-            self.after.replace(None);
-            self.current.replace(None);
-            self.entries.replace(Vec::new());
-            self.title.set_subtitle("");
-            self.stack.set_visible_child_name("none");
+        self.following.ended(pane);
+        if self.wants(pane) {
+            self.clear();
         }
     }
 }
@@ -162,6 +200,10 @@ fn follow_button() -> gtk::ToggleButton {
         .icon_name("find-location-symbolic")
         .tooltip_text("Follow the Terminal\u{2019}s Folder (when its shell reports it)")
         .build()
+}
+
+fn add_bars(page: &adw::ToolbarView, bars: [gtk::Widget; 2]) {
+    bars.iter().for_each(|bar| page.add_top_bar(bar));
 }
 
 fn header(title: &adw::WindowTitle) -> adw::HeaderBar {
@@ -194,54 +236,9 @@ fn no_session() -> adw::StatusPage {
     adw::StatusPage::builder()
         .icon_name("folder-remote-symbolic")
         .title("Nothing to Browse")
-        .description("Click in a connected SSH terminal, or open an FTP connection, to browse files here.")
+        .description("Open an SSH tab or an FTP connection to browse its files here.")
         .css_classes(["compact"])
         .build()
-}
-
-/// A terminal got the focus: browse its files, if it is a connected SSH pane.
-pub fn pane_focused(ui: &Rc<Ui>, terminal: &vte::Terminal) {
-    let name = terminal.widget_name();
-    if ui.files.wanted.borrow().as_deref() != Some(name.as_str()) {
-        attach(ui, terminal);
-    }
-}
-
-/// A pane's session connected: browse it if nothing else is browsed, or if it was before.
-pub fn pane_connected(ui: &Rc<Ui>, terminal: &vte::Terminal) {
-    let wanted = ui.files.wanted.borrow().clone();
-    if wanted.is_none_or(|w| w == terminal.widget_name().as_str()) {
-        attach(ui, terminal);
-    }
-}
-
-/// The pane's shell reported a new folder.
-pub fn folder_changed(ui: &Rc<Ui>, terminal: &vte::Terminal) {
-    let shown = ui.files.current.borrow().as_ref().is_some_and(|c| c.pane == terminal.widget_name().as_str());
-    let uri = terminal.current_directory_uri();
-    if let (true, true, Some(dir)) =
-        (shown, ui.files.follow.is_active(), uri.and_then(|u| remote_path::from_uri(&u)))
-    {
-        go(ui, dir);
-    }
-}
-
-fn attach(ui: &Rc<Ui>, terminal: &vte::Terminal) {
-    let pane = terminal.widget_name().to_string();
-    let Some(link) = ui.sessions.files_link(&pane).filter(Link::is_connected) else { return };
-    ui.files.wanted.replace(Some(pane.clone()));
-    let title = ui.spec_of(terminal).map(|s| s.title).unwrap_or_default();
-    let weak = Rc::downgrade(ui);
-    glib::spawn_future_local(async move {
-        let Some((ui, opened)) = off_thread(&weak, opening(link)).await else { return };
-        match opened {
-            Ok((files, dir)) => {
-                let files = Arc::new(RemoteFiles::Sftp(files));
-                browse(&ui, (title, Browsing { pane, files, dir }));
-            }
-            Err(why) => ui.toast(&format!("Can\u{2019}t browse files: {why}")),
-        }
-    });
 }
 
 /// Shows a source that has just connected, if it is still the one wanted.
@@ -253,12 +250,6 @@ pub fn browse(ui: &Rc<Ui>, (title, browsing): (String, Browsing)) {
     let dir = browsing.dir.clone();
     ui.files.current.replace(Some(browsing));
     go(ui, dir);
-}
-
-async fn opening(link: Link) -> Result<(hostdeck_ssh::Files, String), String> {
-    let files = link.files().await.map_err(|f| f.0)?;
-    let home = files.home().await.map_err(|f| f.0)?;
-    Ok((files, home))
 }
 
 /// Runs `job` off the window's thread, then hands back the window with the result.
@@ -273,7 +264,13 @@ pub async fn off_thread<T: Send + 'static>(
 
 /// Shows the folder `dir`.
 pub fn go(ui: &Rc<Ui>, dir: String) {
-    let Some(browsing) = ui.files.browsing() else { return };
+    if let Some(browsing) = ui.files.browsing() {
+        go_in(ui, browsing, dir);
+    }
+}
+
+/// Shows the folder `dir` of `browsing`, unless the page has moved to another source by then.
+pub fn go_in(ui: &Rc<Ui>, browsing: Browsing, dir: String) {
     let files = browsing.files.clone();
     let listing = dir.clone();
     let weak = Rc::downgrade(ui);
@@ -283,7 +280,9 @@ pub fn go(ui: &Rc<Ui>, dir: String) {
         match listed {
             Ok(entries) => show(&ui, (Browsing { dir, ..browsing }, entries)),
             Err(why) => {
-                ui.files.path.set_text(&browsing.dir);
+                if ui.files.wants(&browsing.pane) {
+                    ui.files.path.set_text(&browsing.dir);
+                }
                 ui.toast(&format!("Can\u{2019}t open {dir}: {why}"));
             }
         }
@@ -304,6 +303,7 @@ fn show(ui: &Ui, (listed, entries): (Browsing, Vec<Entry>)) {
     let Some(browsing) = current.as_mut().filter(|c| c.pane == listed.pane) else { return };
     view.path.set_text(&listed.dir);
     browsing.dir = listed.dir;
+    view.following.keep(browsing);
     view.list.remove_all();
     entries.iter().for_each(|entry| view.list.append(&crate::files_rows::row(entry)));
     view.entries.replace(entries);

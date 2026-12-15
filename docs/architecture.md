@@ -67,7 +67,7 @@ A shared folder is a directory elsewhere (`AppSettings::shared_folders`), laid o
 
 ### Files over SFTP (now)
 
-1. The sidebar's Files page follows the focused SSH pane. It asks that pane's `Link` (`hostdeck-ssh`) for an SFTP channel on the pane's own connection, so it needs no second login.
+1. The sidebar's Files page follows the pane in use: the one focused, or the one used last in the tab shown (`files_follow`). It empties at once when that changes, and remembers each pane's folder. An action that asks a question first keeps the server and folder it was started in. The page asks that pane's `Link` (`hostdeck-ssh`) for an SFTP channel on the pane's own connection, so it needs no second login.
 2. Listing, new folder, rename and delete run on the runtime (`files_view::off_thread`); the page ignores a reply for a folder it has since left.
 3. Downloads and uploads go through the transfer queue under the list: 64 KiB chunks, progress, cancel. A download is written to `NAME.hostdeck-part` and renamed only when complete.
 4. With "Follow the terminal's folder" on, the page goes where the shell reports it is (OSC 7, which VTE passes on).

@@ -11,7 +11,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use hostdeck_core::remote_path;
 
-use crate::files_view::{self, off_thread};
+use crate::files_view::{self, Browsing, off_thread};
 use crate::transfers::{self, Job, Way};
 use crate::ui::Ui;
 
@@ -68,23 +68,24 @@ fn home(ui: &Rc<Ui>) {
     let Some(browsing) = ui.files.browsing() else { return };
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let job = async move { browsing.files.home().await };
+        let files = browsing.files.clone();
+        let job = async move { files.home().await };
         match off_thread(&weak, job).await {
-            Some((ui, Ok(dir))) => files_view::go(&ui, dir),
+            Some((ui, Ok(dir))) => files_view::go_in(&ui, browsing, dir),
             Some((ui, Err(why))) => ui.toast(&why),
             None => {}
         }
     });
 }
 
-/// Runs a change on the server in the folder shown, then lists it again; a failure is a toast.
-fn change<F, Fut>(ui: &Rc<Ui>, job: F)
+/// Runs a change in the folder `at`, then lists the folder shown again; a failure is a toast. A
+/// change asked about first is made where the question was asked, wherever the page is by then.
+fn change<F, Fut>(ui: &Rc<Ui>, at: Browsing, job: F)
 where
     F: FnOnce(Arc<RemoteFiles>, String) -> Fut,
     Fut: Future<Output = Result<(), String>> + Send + 'static,
 {
-    let Some(browsing) = ui.files.browsing() else { return };
-    let work = job(browsing.files, browsing.dir);
+    let work = job(at.files, at.dir);
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let Some((ui, done)) = off_thread(&weak, work).await else { return };
@@ -96,8 +97,11 @@ where
 }
 
 fn new_folder(ui: &Rc<Ui>) {
-    let then = |ui: &Rc<Ui>, name: String| {
-        change(ui, move |files, dir| async move { files.make_dir(&remote_path::join(&dir, &name)).await });
+    let Some(at) = ui.files.browsing() else { return };
+    let then = move |ui: &Rc<Ui>, name: String| {
+        change(ui, at.clone(), move |files, dir| async move {
+            files.make_dir(&remote_path::join(&dir, &name)).await
+        });
     };
     ask_name(
         ui,
@@ -106,10 +110,11 @@ fn new_folder(ui: &Rc<Ui>) {
 }
 
 fn rename(ui: &Rc<Ui>, old: String) {
+    let Some(at) = ui.files.browsing() else { return };
     let start = old.clone();
     let then = move |ui: &Rc<Ui>, new: String| {
         let old = old.clone();
-        change(ui, move |files, dir| async move {
+        change(ui, at.clone(), move |files, dir| async move {
             files.rename(&remote_path::join(&dir, &old), &remote_path::join(&dir, &new)).await
         });
     };
@@ -117,19 +122,19 @@ fn rename(ui: &Rc<Ui>, old: String) {
 }
 
 fn delete(ui: &Rc<Ui>, name: String) {
-    let Some(entry) = ui.files.named(&name) else { return };
+    let (Some(entry), Some(at)) = (ui.files.named(&name), ui.files.browsing()) else { return };
     let what = if entry.dir { "the folder and everything in it" } else { "the file" };
     let dialog = adw::AlertDialog::new(
         Some(&format!("Delete \u{201c}{name}\u{201d}?")),
-        Some(&format!("This deletes {what} on the server. It can\u{2019}t be undone.")),
+        Some(&format!("This deletes {what} on {}. It can\u{2019}t be undone.", ui.files.source_name())),
     );
     dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     let weak = Rc::downgrade(ui);
     dialog.connect_response(Some("delete"), move |_, _| {
-        let (name, folder) = (name.clone(), entry.dir && !entry.link);
+        let (name, folder, at) = (name.clone(), entry.dir && !entry.link, at.clone());
         weak.upgrade().inspect(|ui| {
-            change(ui, move |files, dir| async move {
+            change(ui, at, move |files, dir| async move {
                 files.remove(&remote_path::join(&dir, &name), folder).await
             })
         });
@@ -173,6 +178,7 @@ fn open(ui: &Rc<Ui>, name: String) {
 
 /// Asks where to save the file (GTK asks before replacing one), then downloads it.
 fn download(ui: &Rc<Ui>, name: String) {
+    let Some(at) = ui.files.browsing() else { return };
     let dialog = gtk::FileDialog::builder()
         .title("Download")
         .initial_name(name.as_str())
@@ -182,17 +188,18 @@ fn download(ui: &Rc<Ui>, name: String) {
     let weak = Rc::downgrade(ui);
     dialog.save(Some(&ui.window), gio::Cancellable::NONE, move |chosen| {
         let (Some(ui), Some(local)) = (weak.upgrade(), chosen.ok().and_then(|f| f.path())) else { return };
-        copy(&ui, (name, local, Way::Down));
+        copy(&ui, at, (name, local, Way::Down));
     });
 }
 
 fn pick_uploads(ui: &Rc<Ui>) {
+    let Some(at) = ui.files.browsing() else { return };
     let dialog =
         gtk::FileDialog::builder().title("Upload Files").initial_folder(&local_folder()).modal(true).build();
     let weak = Rc::downgrade(ui);
     dialog.open_multiple(Some(&ui.window), gio::Cancellable::NONE, move |chosen| {
         let (Some(ui), Ok(chosen)) = (weak.upgrade(), chosen) else { return };
-        chosen.iter::<gio::File>().flatten().filter_map(|f| f.path()).for_each(|p| upload(&ui, p));
+        chosen.iter::<gio::File>().flatten().filter_map(|f| f.path()).for_each(|p| upload(&ui, &at, p));
     });
 }
 
@@ -208,25 +215,25 @@ fn accept_drops(ui: &Rc<Ui>) {
     let weak = Rc::downgrade(ui);
     target.connect_drop(move |_, value, _, _| {
         let (Some(ui), Ok(list)) = (weak.upgrade(), value.get::<gdk::FileList>()) else { return false };
-        list.files().iter().filter_map(gio::File::path).for_each(|p| upload(&ui, p));
+        let Some(at) = ui.files.browsing() else { return false };
+        list.files().iter().filter_map(gio::File::path).for_each(|p| upload(&ui, &at, p));
         true
     });
     ui.files.list.add_controller(target);
 }
 
-fn upload(ui: &Rc<Ui>, local: PathBuf) {
+fn upload(ui: &Rc<Ui>, at: &Browsing, local: PathBuf) {
     if local.is_dir() {
         return ui.toast("Folders can\u{2019}t be uploaded yet; upload the files in them.");
     }
     let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    copy(ui, (name, local, Way::Up));
+    copy(ui, at.clone(), (name, local, Way::Up));
 }
 
-/// Copies a file of the folder shown, by name, to or from `local`; uploads refresh the list.
-fn copy(ui: &Rc<Ui>, (name, local, way): (String, PathBuf, Way)) {
-    let Some(browsing) = ui.files.browsing() else { return };
-    let remote = remote_path::join(&browsing.dir, &name);
-    let job = Job { files: browsing.files, remote, local, way };
+/// Copies a file of the folder `at`, by name, to or from `local`; uploads refresh the list.
+fn copy(ui: &Rc<Ui>, at: Browsing, (name, local, way): (String, PathBuf, Way)) {
+    let remote = remote_path::join(&at.dir, &name);
+    let job = Job { files: at.files, remote, local, way };
     let ui = ui.clone();
     glib::spawn_future_local(async move {
         if transfers::run(&ui, job).await.is_ok() && way == Way::Up {

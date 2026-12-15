@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Files page remembers the folder you were in for each SSH tab, and shows nothing for a tab that has no files, such as a local terminal.
+- The question before deleting a file names the server it is on.
+
+### Fixed
+
+- The Files page follows the tab you are on. It used to keep showing the earlier server after switching tabs or opening a connection, until you clicked in the terminal.
+- Deleting, renaming, downloading and uploading always act on the server and folder they were started in, even if the Files page moves on while a question is open.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

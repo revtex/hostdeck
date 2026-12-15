@@ -62,6 +62,7 @@ pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
     automation_menu::refresh(&ui);
     crate::templates::refresh(&ui);
     crate::tabs::allow_detach(&ui, &ui.tabs);
+    crate::files_follow::follow_tabs(&ui, &ui.tabs);
     connect_quick(&ui);
     follow_style(&ui);
     crate::prefs::apply(&ui, &ui.state.borrow().settings.clone());

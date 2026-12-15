@@ -101,7 +101,7 @@ impl Follower {
     fn connected(&mut self, ui: &Rc<Ui>, terminal: &vte::Terminal) {
         self.connected = true;
         self.quiet = crate::keep_alive::start(ui, terminal, &self.following.ready.spec.settings);
-        crate::files_view::pane_connected(ui, terminal);
+        crate::files_follow::pane_connected(ui, terminal);
         if let Some(id) = self.following.ready.spec.settings.macro_on_connect.as_deref() {
             crate::macros::play_by_id(ui, terminal, id);
         }

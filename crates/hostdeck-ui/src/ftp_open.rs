@@ -48,7 +48,7 @@ fn open_ready(ui: &Rc<Ui>, spec: &Spec) {
         Ok(plan) => plan,
         Err(why) => return ui.toast(&format!("Can\u{2019}t open {}: {why}", spec.title)),
     };
-    let source = format!("ftp:{}", spec.id.as_deref().unwrap_or(&spec.title));
+    let source = format!("{}{}", files_view::FTP, spec.id.as_deref().unwrap_or(&spec.title));
     ui.files.want(&source, &spec.title);
     ui.split_view.set_show_sidebar(true);
     let (session, remote) = hostdeck_session::pair();
@@ -68,8 +68,11 @@ async fn connect(ui: Weak<Ui>, (plan, events): (FtpPlan, Events), (source, after
     match opened {
         Ok((files, dir)) => {
             let files = Arc::new(RemoteFiles::Ftp(files));
-            files_view::browse(&ui, (title, Browsing { pane: source, files, dir }));
-            ui.files.after.replace(Some(after));
+            // Already left for another source: dropping `after` runs its command now.
+            if ui.files.wants(&source) {
+                files_view::browse(&ui, (title, Browsing { pane: source, files, dir }));
+                ui.files.after.replace(Some(after));
+            }
         }
         Err(why) if ui.files.wants(&source) => {
             ui.files.pane_gone(&source);

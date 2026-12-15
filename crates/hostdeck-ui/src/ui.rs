@@ -11,7 +11,8 @@ use vte::prelude::*;
 
 use crate::automation_menu::Menus;
 use crate::background::Background;
-use crate::files_view::{self, FilesView};
+use crate::files_follow;
+use crate::files_view::FilesView;
 use crate::session_pane::SessionPanes;
 use crate::sidebar::Sidebar;
 use crate::state::{Spec, State};
@@ -136,13 +137,13 @@ impl Ui {
         });
         let ui = Rc::downgrade(self);
         terminal.connect_current_directory_uri_changed(move |t| {
-            ui.upgrade().inspect(|ui| files_view::folder_changed(ui, t));
+            ui.upgrade().inspect(|ui| files_follow::folder_changed(ui, t));
         });
         let focus = gtk::EventControllerFocus::new();
         let (ui, t) = (Rc::downgrade(self), terminal.downgrade());
         focus.connect_enter(move |_| {
             if let (Some(ui), Some(t)) = (ui.upgrade(), t.upgrade()) {
-                files_view::pane_focused(&ui, &t);
+                files_follow::pane_used(&ui, &t);
             }
         });
         terminal.add_controller(focus);
@@ -157,6 +158,7 @@ impl Ui {
         self.specs.borrow_mut().remove(name);
         self.sessions.close(name);
         self.files.pane_gone(name);
+        self.files.following.closed(name);
     }
 
     fn selection_changed(&self, terminal: &vte::Terminal) {

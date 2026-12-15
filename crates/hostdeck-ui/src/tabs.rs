@@ -139,6 +139,7 @@ fn detached_window(ui: &Rc<Ui>) -> adw::TabView {
         .build();
     crate::actions::add_pane_actions(ui, &PaneHost { window: window.clone(), view: view.clone() });
     allow_detach(ui, &view);
+    crate::files_follow::follow_tabs(ui, &view);
     let w = window.clone();
     view.connect_n_pages_notify(move |v| close_when_empty(v, &w));
     window.present();

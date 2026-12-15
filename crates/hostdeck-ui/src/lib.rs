@@ -18,6 +18,7 @@ mod edit_remote;
 mod editor;
 mod expect_rows;
 mod files_actions;
+mod files_follow;
 mod files_rows;
 mod files_view;
 mod focus_areas;

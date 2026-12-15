@@ -72,7 +72,7 @@ Connections are saved in `~/.config/hostdeck/connections/`, one readable TOML fi
 
 ## Files and tunnels
 
-- The **Files** page at the bottom of the sidebar shows the server of the SSH terminal you last clicked in, over SFTP on the same login, or the FTP connection you opened last. Each row's menu downloads, renames or deletes; the header makes folders and uploads. Drop files on the list to upload them. Transfers show under the list with progress and a cancel button.
+- The **Files** page at the bottom of the sidebar shows the server of the SSH tab you're on, over SFTP on the same login; in a split tab, the pane you used last. Each tab keeps its own folder. An FTP connection has no tab: it stays on the page until you go to an SSH tab. Each row's menu downloads, renames or deletes; the header makes folders and uploads. Drop files on the list to upload them. Transfers show under the list with progress and a cancel button.
 - Click a file to edit it in your usual app for its type; every save goes back to the server. The copy stays in `~/.cache/hostdeck/edit/` while Hostdeck runs.
 - The target button follows the terminal's folder, when the remote shell reports it (many shells do through OSC 7; for others add `printf '\e]7;file://%s%s\a' "$HOSTNAME" "$PWD"` to the prompt).
 - **Tunnels** (main menu) are saved with an SSH connection: Local (a port here reaches a host the server can reach), Remote (a port on the server reaches a host here) or SOCKS proxy. Each one's switch opens its own connection, so it keeps running when you close terminals.
