@@ -1,207 +1,185 @@
-//! SSH Keys (main menu): the private keys in the SSH folder with their type, fingerprint and
-//! comment, each with Copy Public Key, Copy to Server and (for PuTTY keys) Convert; Generate
-//! and Import above them; and the key files connections name that aren't on this computer
-//! (imported PuTTY and MobaXterm sessions), each pointed at a matching key in one click.
+//! SSH Keys (main menu): a two-pane window. The list pane finds keys by name, comment or
+//! connection and filters them; the detail pane shows the chosen key (or a key file that
+//! wasn't found) with what it can do. A narrow window shows one pane at a time.
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
-use hostdeck_core::key_files::{self, file_name, names_key};
+use gtk::gio;
 use hostdeck_core::naming;
-use hostdeck_ssh::KeyFile;
 
-use crate::key_actions;
+use crate::key_entries::{self, Entry};
+use crate::key_list::KeyList;
 use crate::ui::Ui;
 
-/// The open window's lists, refilled after every change.
+/// The open window.
 pub struct KeyManager {
-    keys: gtk::ListBox,
-    missing: gtk::ListBox,
-    missing_group: adw::PreferencesGroup,
+    pub ui: Weak<Ui>,
+    pub dialog: adw::Dialog,
+    list: KeyList,
+    split: adw::NavigationSplitView,
+    content: adw::NavigationPage,
+    detail: adw::ToolbarView,
+    /// What the list shows, for finding a key that matches a missing one.
+    pub entries: RefCell<Vec<Rc<Entry>>>,
 }
 
 pub fn show(ui: &Rc<Ui>) {
-    let (page, manager) = build(ui);
-    let dialog = adw::PreferencesDialog::builder().title("SSH Keys").search_enabled(false).build();
-    dialog.add(&page);
-    fill(ui, &manager);
-    // The buttons reach the lists weakly; the open dialog keeps them.
-    dialog.connect_closed(move |_| {
-        let _ = &manager;
+    let manager = build(ui);
+    manager.fill(None);
+    *ui.dialog_toasts.borrow_mut() = manager.dialog.child().and_downcast();
+    // The window keeps itself until it closes; its buttons reach it weakly.
+    let keep = RefCell::new(Some(manager.clone()));
+    let weak_ui = Rc::downgrade(ui);
+    manager.dialog.connect_closed(move |_| {
+        keep.take();
+        if let Some(ui) = weak_ui.upgrade() {
+            ui.dialog_toasts.take();
+        }
     });
-    dialog.present(Some(&ui.window));
+    manager.dialog.present(Some(&ui.window));
+    manager.dialog.set_focus(Some(&manager.list.search));
 }
 
-fn build(ui: &Rc<Ui>) -> (adw::PreferencesPage, Rc<KeyManager>) {
-    let list = || {
-        gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build()
-    };
+fn build(ui: &Rc<Ui>) -> Rc<KeyManager> {
+    let list = KeyList::new();
+    let content = adw::NavigationPage::builder().title("Key").tag("key").build();
+    let detail = adw::ToolbarView::new();
+    detail.add_top_bar(&adw::HeaderBar::new());
+    content.set_child(Some(&detail));
+    let sidebar =
+        adw::NavigationPage::builder().title("SSH Keys").tag("keys").child(&list_pane(&list)).build();
+    let split = adw::NavigationSplitView::builder().sidebar(&sidebar).content(&content).build();
+    split.set_min_sidebar_width(270.0);
+    split.set_max_sidebar_width(340.0);
+    let dialog = window(&split);
     let manager = Rc::new(KeyManager {
-        keys: list(),
-        missing: list(),
-        missing_group: crate::form::titled(
-            "Key Files Not on This Computer",
-            "Connections and folders name these key files, but they aren\u{2019}t here (often Windows paths from \
-             imported sessions). Import the key, then use it for them.",
-        ),
+        ui: Rc::downgrade(ui),
+        dialog,
+        list,
+        split,
+        content,
+        detail,
+        entries: RefCell::default(),
     });
-    let keys_group = crate::form::titled("Keys", &keys_note());
-    keys_group.set_header_suffix(Some(&header_buttons(ui, &manager)));
-    keys_group.add(&manager.keys);
-    manager.missing_group.add(&manager.missing);
-    let page = adw::PreferencesPage::new();
-    page.add(&keys_group);
-    page.add(&manager.missing_group);
-    (page, manager)
+    wire(&manager);
+    manager
 }
 
-fn keys_note() -> String {
-    format!(
-        "Private keys in {}. Copy to Server adds a key to a saved connection\u{2019}s server, so it logs in with \
-         the key from then on.",
-        short(&naming::ssh_dir())
-    )
+fn window(split: &adw::NavigationSplitView) -> adw::Dialog {
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(split));
+    let dialog = adw::Dialog::builder()
+        .title("SSH Keys")
+        .content_width(960)
+        .content_height(640)
+        .width_request(360)
+        .height_request(420)
+        .child(&toasts)
+        .build();
+    let narrow = adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        620.0,
+        adw::LengthUnit::Sp,
+    );
+    let breakpoint = adw::Breakpoint::new(narrow);
+    breakpoint.add_setter(split, "collapsed", Some(&true.to_value()));
+    dialog.add_breakpoint(breakpoint);
+    dialog
 }
 
-/// Generate and Import, above the key list.
-fn header_buttons(ui: &Rc<Ui>, manager: &Rc<KeyManager>) -> gtk::Box {
-    let buttons = gtk::Box::builder().spacing(6).build();
-    let actions: [(&str, Action); 2] =
-        [("Generate\u{2026}", key_actions::generate), ("Import\u{2026}", key_actions::import)];
-    for (label, run) in actions {
-        let button =
-            gtk::Button::builder().label(label).css_classes(["flat"]).valign(gtk::Align::Center).build();
-        let manager = Rc::downgrade(manager);
-        on_click(ui, &button, move |ui| run(ui, refill(ui, &manager)));
-        buttons.append(&button);
+/// The list under a header bar with the add menu.
+fn list_pane(list: &KeyList) -> adw::ToolbarView {
+    let menu = gio::Menu::new();
+    menu.append(Some("Generate Key\u{2026}"), Some("keys.generate"));
+    menu.append(Some("Import Key File\u{2026}"), Some("keys.import"));
+    let add = gtk::MenuButton::builder()
+        .icon_name("list-add-symbolic")
+        .tooltip_text("Add a Key")
+        .menu_model(&menu)
+        .build();
+    let header = adw::HeaderBar::new();
+    header.pack_start(&add);
+    let pane = adw::ToolbarView::new();
+    pane.add_top_bar(&header);
+    pane.set_content(Some(&list.widget));
+    pane
+}
+
+/// The add menu's actions, and the detail pane following the list.
+fn wire(manager: &Rc<KeyManager>) {
+    let actions = gio::SimpleActionGroup::new();
+    let add: [(&str, Action); 2] =
+        [("generate", crate::key_actions::generate), ("import", crate::key_actions::import)];
+    for (name, run) in add {
+        let action = gio::SimpleAction::new(name, None);
+        let weak = Rc::downgrade(manager);
+        action.connect_activate(move |_, _| run_on(&weak, run));
+        actions.add_action(&action);
     }
-    buttons
+    manager.dialog.insert_action_group("keys", Some(&actions));
+    let weak = Rc::downgrade(manager);
+    manager.list.connect_chosen(move |entry| {
+        weak.upgrade().inspect(|manager| manager.show_entry(entry));
+    });
+    let split = manager.split.downgrade();
+    manager.list.connect_opened(move || {
+        split.upgrade().filter(|split| split.is_collapsed()).inspect(|split| split.set_show_content(true));
+    });
 }
 
-/// Something the window does, then refills its lists through the callback.
+/// Something the window does, then refills it through the callback.
 pub type Action = fn(&Rc<Ui>, Rc<dyn Fn()>);
 
-/// Runs `run` when `button` is clicked, while the window is still there.
-fn on_click(ui: &Rc<Ui>, button: &gtk::Button, run: impl Fn(&Rc<Ui>) + 'static) {
-    let ui = Rc::downgrade(ui);
-    button.connect_clicked(move |_| {
-        ui.upgrade().inspect(|ui| run(ui));
-    });
-}
-
-/// Fills both lists from the SSH folder and the connections.
-pub fn fill(ui: &Rc<Ui>, manager: &Rc<KeyManager>) {
-    let keys = hostdeck_ssh::list_keys(&naming::ssh_dir());
-    manager.keys.remove_all();
-    if keys.is_empty() {
-        manager
-            .keys
-            .append(&placeholder("No keys yet: generate one, or import one from PuTTY or another computer"));
-    }
-    keys.iter().for_each(|key| manager.keys.append(&key_row(ui, manager, key)));
-    fill_missing(ui, manager, &keys);
-}
-
-fn placeholder(text: &str) -> adw::ActionRow {
-    adw::ActionRow::builder().title(text).use_markup(false).css_classes(["dim-label"]).build()
-}
-
-fn key_row(ui: &Rc<Ui>, manager: &Rc<KeyManager>, key: &KeyFile) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(key.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())
-        .subtitle(describe(key))
-        .subtitle_lines(2)
-        .use_markup(false)
-        .build();
-    let line = key.public_line.clone();
-    let copy = move |ui: &Rc<Ui>| key_actions::copy_public(ui, &line);
-    row.add_suffix(&button(ui, ("edit-copy-symbolic", "Copy Public Key"), copy));
-    let line = key.public_line.clone();
-    let send = move |ui: &Rc<Ui>| key_actions::copy_to_server(ui, &line);
-    row.add_suffix(&button(ui, ("network-server-symbolic", "Copy to Server\u{2026}"), send));
-    if key.putty {
-        let (path, manager) = (key.path.clone(), Rc::downgrade(manager));
-        let convert = move |ui: &Rc<Ui>| key_actions::bring_in(ui, &path, refill(ui, &manager));
-        row.add_suffix(&button(
-            ui,
-            ("document-save-as-symbolic", "Convert to OpenSSH Format\u{2026}"),
-            convert,
-        ));
-    }
-    row
-}
-
-/// "Ed25519 · needs a passphrase · PuTTY format · me@host", then the fingerprint.
-fn describe(key: &KeyFile) -> String {
-    let mut parts = vec![key.kind.clone()];
-    key.encrypted.then(|| parts.push("needs a passphrase".into()));
-    key.putty.then(|| parts.push("PuTTY format".into()));
-    (!key.comment.is_empty()).then(|| parts.push(key.comment.clone()));
-    format!("{}\n{}", parts.join(" \u{b7} "), key.fingerprint)
-}
-
-fn refill(ui: &Rc<Ui>, manager: &Weak<KeyManager>) -> Rc<dyn Fn()> {
-    let (ui, manager) = (Rc::downgrade(ui), manager.clone());
-    Rc::new(move || {
-        if let (Some(ui), Some(manager)) = (ui.upgrade(), manager.upgrade()) {
-            fill(&ui, &manager);
-        }
-    })
-}
-
-/// A flat icon button whose tooltip is also its name for screen readers.
-fn button(ui: &Rc<Ui>, (icon, tooltip): (&str, &str), run: impl Fn(&Rc<Ui>) + 'static) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(tooltip)
-        .css_classes(["flat"])
-        .valign(gtk::Align::Center)
-        .build();
-    on_click(ui, &button, run);
-    button
-}
-
-fn fill_missing(ui: &Rc<Ui>, manager: &Rc<KeyManager>, keys: &[KeyFile]) {
-    let missing = {
-        let state = ui.state.borrow();
-        key_files::missing_keys(&state.tree.root, &|path| naming::expand_home(path).exists())
-    };
-    manager.missing.remove_all();
-    manager.missing_group.set_visible(!missing.is_empty());
-    for (path, count) in missing {
-        manager.missing.append(&missing_row((ui, manager), (&path, count), keys));
+fn run_on(manager: &Weak<KeyManager>, run: Action) {
+    if let Some(manager) = manager.upgrade() {
+        manager.ui.upgrade().inspect(|ui| run(ui, manager.refill()));
     }
 }
 
-fn missing_row(
-    (ui, manager): (&Rc<Ui>, &Rc<KeyManager>),
-    (path, count): (&str, usize),
-    keys: &[KeyFile],
-) -> adw::ActionRow {
-    let row = adw::ActionRow::builder().title(path).use_markup(false).build();
-    let named = if count == 1 { "Named once".to_string() } else { format!("Named {count} times") };
-    let Some(key) = matching(path, keys) else {
-        row.set_subtitle(&format!("{named} \u{b7} import a key file by this name to use it"));
-        return row;
-    };
-    let new = short(&key.path);
-    row.set_subtitle(&format!("{named} \u{b7} {new} matches"));
-    let use_button =
-        gtk::Button::builder().label("Use").css_classes(["flat"]).valign(gtk::Align::Center).build();
-    use_button.update_property(&[gtk::accessible::Property::Label(&format!("Use {new} instead of {path}"))]);
-    let (old, manager) = (path.to_string(), Rc::downgrade(manager));
-    on_click(ui, &use_button, move |ui| key_actions::repoint(ui, (&old, &new), refill(ui, &manager)));
-    row.add_suffix(&use_button);
-    row
-}
+impl KeyManager {
+    /// Reads the keys and connections again, keeping the chosen key (or `choose`) chosen.
+    pub fn fill(self: &Rc<Self>, choose: Option<&str>) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let kept = self.list.selected().map(|entry| entry.path.clone());
+        let entries: Vec<Rc<Entry>> = key_entries::gather(&ui).into_iter().map(Rc::new).collect();
+        *self.entries.borrow_mut() = entries.clone();
+        self.list.set(&entries, choose.or(kept.as_deref()));
+        self.show_entry(self.list.selected());
+    }
 
-/// The local key a missing key file most likely is: one in OpenSSH's format first.
-fn matching<'a>(path: &str, keys: &'a [KeyFile]) -> Option<&'a KeyFile> {
-    let named = |key: &&KeyFile| names_key(path, &key.path.file_name().unwrap_or_default().to_string_lossy());
-    let mut candidates: Vec<&KeyFile> = keys.iter().filter(named).collect();
-    candidates.sort_by_key(|key| key.putty);
-    candidates.first().copied().filter(|_| !file_name(path).is_empty())
+    /// A callback that refills the window while it is open.
+    pub fn refill(self: &Rc<Self>) -> Rc<dyn Fn()> {
+        let weak = Rc::downgrade(self);
+        Rc::new(move || {
+            weak.upgrade().inspect(|manager| manager.fill(None));
+        })
+    }
+
+    /// Like [`refill`](Self::refill), then chooses the key at the path it is given.
+    pub fn refill_choosing(self: &Rc<Self>) -> Rc<dyn Fn(&Path)> {
+        let weak = Rc::downgrade(self);
+        Rc::new(move |path: &Path| {
+            weak.upgrade().inspect(|manager| manager.fill(Some(&path.to_string_lossy())));
+        })
+    }
+
+    fn show_entry(self: &Rc<Self>, entry: Option<Rc<Entry>>) {
+        let none = self.entries.borrow().is_empty();
+        let (title, page) = match entry {
+            Some(entry) => (entry.name().to_string(), crate::key_detail::page(self, &entry)),
+            None if none => (String::new(), crate::key_pages::empty()),
+            None => (String::new(), crate::key_pages::nothing_chosen()),
+        };
+        self.content.set_title(&title);
+        self.detail.set_content(Some(&page));
+    }
+
+    pub fn close(&self) {
+        self.dialog.close();
+    }
 }
 
 /// `path` with the home folder written `~`, as connection settings keep it.

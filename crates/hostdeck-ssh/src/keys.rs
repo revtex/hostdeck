@@ -6,7 +6,7 @@ use hostdeck_session::{Answer, Event, Events, Question};
 use russh::keys::{self, Certificate, PrivateKey};
 
 /// Keys OpenSSH tries when none is set, in its order.
-const DEFAULT_KEYS: [&str; 3] = ["id_ed25519", "id_ecdsa", "id_rsa"];
+pub const DEFAULT_KEYS: [&str; 3] = ["id_ed25519", "id_ecdsa", "id_rsa"];
 /// Wrong passphrases allowed before the key is skipped.
 const PASSPHRASE_TRIES: usize = 3;
 

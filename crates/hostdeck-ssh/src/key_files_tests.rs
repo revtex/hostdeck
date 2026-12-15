@@ -29,8 +29,8 @@ fn putty_keys_of_both_versions_are_read_without_their_passphrase() {
         ("id_ed25519.ppk", false, "Ed25519"),
         ("id_ed25519_enc.ppk", true, "Ed25519"),
         ("id_ecdsa_p256_enc.ppk", true, "ECDSA P-256"),
-        ("id_rsa_3072_v2.ppk", false, "RSA"),
-        ("id_rsa_3072_v2_enc.ppk", true, "RSA"),
+        ("id_rsa_3072_v2.ppk", false, "RSA 3072"),
+        ("id_rsa_3072_v2_enc.ppk", true, "RSA 3072"),
     ];
     for (name, encrypted, kind) in cases {
         let key = read_key(&sample(name)).unwrap();
@@ -87,5 +87,34 @@ fn only_private_keys_are_listed_and_openssh_keys_are_copied_as_they_are() {
     let listed: Vec<_> = list_keys(&dir).into_iter().map(|k| (k.path, k.encrypted)).collect();
     assert_eq!(listed, [(copy, true), (made.path.clone(), true), (dir.join("web.ppk"), true)]);
     assert_eq!(read_key(&dir.join("known_hosts")).err().as_deref(), Some(NOT_A_KEY));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn passphrases_change_in_place_and_need_the_old_one() {
+    let dir = scratch("passphrase");
+    let key = crate::NewKey {
+        kind: hostdeck_core::keygen::KeyKind::Ed25519,
+        comment: "me@here".into(),
+        passphrase: Some("old".into()),
+        path: dir.join("id_ed25519"),
+    };
+    let line = crate::generate_key(&key).unwrap();
+    let digest = read_key(&key.path).unwrap().digest;
+    assert_eq!(digest.len(), 32);
+    assert!(change_passphrase(&key.path, (Some("wrong"), None)).unwrap_err().contains("wrong"));
+    change_passphrase(&key.path, (Some("old"), Some("new"))).unwrap();
+    let saved = PrivateKey::read_openssh_file(&key.path).unwrap();
+    assert_eq!(saved.decrypt("new").unwrap().public_key().to_openssh().unwrap(), line);
+    change_passphrase(&key.path, (Some("new"), None)).unwrap();
+    let plain = read_key(&key.path).unwrap();
+    assert!(!plain.encrypted && plain.digest == digest);
+    let mode = fs::metadata(&key.path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    let names: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    let putty = dir.join("web.ppk");
+    fs::copy(sample("id_ed25519.ppk"), &putty).unwrap();
+    assert!(change_passphrase(&putty, (None, Some("x"))).unwrap_err().contains("convert"));
     fs::remove_dir_all(&dir).unwrap();
 }

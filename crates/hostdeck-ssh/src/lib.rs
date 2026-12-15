@@ -34,8 +34,9 @@ use hostdeck_session::{Event, Events, Remote, Session};
 pub use error::Failure;
 pub use files::Files;
 pub use forward::Forward;
-pub use key_files::{KeyFile, import_key, list_keys, read_key};
+pub use key_files::{KeyFile, change_passphrase, import_key, list_keys, read_key};
 pub use keygen::{NewKey, generate as generate_key};
+pub use keys::DEFAULT_KEYS;
 pub use link::Link;
 pub use stream::{Route, open_stream};
 

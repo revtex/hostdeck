@@ -1,9 +1,7 @@
 //! What the SSH key manager decides: readable key type names, the name a converted PuTTY key
 //! gets, the command that adds a public key to a server's `authorized_keys` (as `ssh-copy-id`
-//! does), and which connections name a key file that isn't on this computer, such as the
-//! Windows paths PuTTY and MobaXterm sessions bring.
-
-use crate::model::{Folder, Settings};
+//! does), and what to say about a key's safety. Which connections use which key file is in
+//! `key_usage`.
 
 /// What the server prints after adding the key, and when it had it already.
 pub const ADDED: &str = "HOSTDECK-KEY-ADDED";
@@ -72,48 +70,57 @@ pub fn authorize_command(line: &str) -> String {
     )
 }
 
-/// The key files connections and folders name that `exists` says aren't here, each with how
-/// many settings name it, in the order first found.
-pub fn missing_keys(root: &Folder, exists: &dyn Fn(&str) -> bool) -> Vec<(String, usize)> {
-    let mut found: Vec<(String, usize)> = Vec::new();
-    visit(root, &mut |settings| {
-        let Some(path) = settings.identity_file.as_deref().filter(|p| !exists(p)) else { return };
-        match found.iter_mut().find(|(seen, _)| seen == path) {
-            Some((_, count)) => *count += 1,
-            None => found.push((path.to_string(), 1)),
+/// Something about a key worth changing, with what to do about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Concern {
+    /// RSA under 2048 bits, which can be broken.
+    ShortRsa(u32),
+    /// DSA, which OpenSSH no longer accepts.
+    Dsa,
+    NoPassphrase,
+    /// PuTTY's format, which other SSH programs can't read.
+    Putty,
+}
+
+/// The shortest RSA key worth keeping.
+pub const MIN_RSA_BITS: u32 = 2048;
+
+impl Concern {
+    pub fn text(&self) -> String {
+        match self {
+            Concern::ShortRsa(bits) => {
+                format!("{bits}-bit RSA is too short to be safe: make a new Ed25519 key and replace it")
+            }
+            Concern::Dsa => {
+                "OpenSSH no longer accepts DSA keys: make a new Ed25519 key and replace it".into()
+            }
+            Concern::NoPassphrase => "No passphrase: anyone who copies the file can use the key".into(),
+            Concern::Putty => "PuTTY\u{2019}s format: convert it so other SSH programs can use it too".into(),
         }
-    });
+    }
+
+    /// Whether the key needs replacing or protecting, rather than a tidy-up.
+    pub fn is_serious(&self) -> bool {
+        !matches!(self, Concern::Putty)
+    }
+}
+
+/// What is worth changing about a key of `algorithm` (its SSH name) and `bits`.
+pub fn concerns(algorithm: &str, bits: Option<u32>, (encrypted, putty): (bool, bool)) -> Vec<Concern> {
+    let mut found = Vec::new();
+    match (algorithm, bits) {
+        ("ssh-rsa", Some(bits)) if bits < MIN_RSA_BITS => found.push(Concern::ShortRsa(bits)),
+        ("ssh-dss", _) => found.push(Concern::Dsa),
+        _ => {}
+    }
+    (!encrypted).then(|| found.push(Concern::NoPassphrase));
+    putty.then(|| found.push(Concern::Putty));
     found
-}
-
-/// Points every setting that names the missing key file `old` at `new`; how many it changed.
-pub fn repoint(root: &mut Folder, (old, new): (&str, &str)) -> usize {
-    let mut changed = 0;
-    visit_mut(root, &mut |settings| {
-        if settings.identity_file.as_deref() == Some(old) {
-            settings.identity_file = Some(new.to_string());
-            changed += 1;
-        }
-    });
-    changed
-}
-
-fn visit(folder: &Folder, each: &mut dyn FnMut(&Settings)) {
-    each(&folder.settings);
-    folder.connections.iter().for_each(|c| each(&c.settings));
-    folder.folders.iter().for_each(|f| visit(f, each));
-}
-
-fn visit_mut(folder: &mut Folder, each: &mut dyn FnMut(&mut Settings)) {
-    each(&mut folder.settings);
-    folder.connections.iter_mut().for_each(|c| each(&mut c.settings));
-    folder.folders.iter_mut().for_each(|f| visit_mut(f, each));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Connection, Protocol};
 
     #[test]
     fn putty_names_become_openssh_names() {
@@ -145,17 +152,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_key_files_are_found_and_repointed() {
-        let mut root = Folder::default();
-        root.settings.identity_file = Some("~/.ssh/here".into());
-        for name in ["a", "b"] {
-            let mut c = Connection::new(name, Protocol::Ssh);
-            c.settings.identity_file = Some(r"C:\keys\web.ppk".into());
-            root.connections.push(c);
-        }
-        let exists = |p: &str| p == "~/.ssh/here";
-        assert_eq!(missing_keys(&root, &exists), [(r"C:\keys\web.ppk".to_string(), 2)]);
-        assert_eq!(repoint(&mut root, (r"C:\keys\web.ppk", "~/.ssh/web")), 2);
-        assert!(missing_keys(&root, &|p| p != r"C:\keys\web.ppk").is_empty());
+    fn weak_and_unprotected_keys_are_flagged() {
+        assert_eq!(concerns("ssh-ed25519", None, (true, false)), []);
+        assert_eq!(concerns("ssh-rsa", Some(1024), (true, false)), [Concern::ShortRsa(1024)]);
+        assert_eq!(concerns("ssh-rsa", Some(4096), (false, true)), [Concern::NoPassphrase, Concern::Putty]);
+        assert_eq!(concerns("ssh-dss", Some(1024), (true, false)), [Concern::Dsa]);
+        assert!(Concern::Dsa.is_serious() && !Concern::Putty.is_serious());
+        assert!(Concern::ShortRsa(1024).text().starts_with("1024-bit RSA"));
     }
 }

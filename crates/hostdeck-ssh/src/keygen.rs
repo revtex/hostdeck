@@ -79,7 +79,7 @@ fn algorithm(kind: KeyKind) -> Algorithm {
 }
 
 /// Creates `path` (failing if it exists) with `mode`, and its folder (0700) if missing.
-fn write_new(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+pub(crate) fn write_new(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.exists()) {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(parent)?;
     }

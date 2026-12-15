@@ -1,6 +1,7 @@
 //! Key files for the key manager: what a private key file is (type, fingerprint, comment,
 //! whether it needs a passphrase and whether it is PuTTY's format), read without its
-//! passphrase; and bringing a key into `~/.ssh`, converting a PuTTY key to OpenSSH's format.
+//! passphrase; bringing a key into `~/.ssh`, converting a PuTTY key to OpenSSH's format; and
+//! changing a key's passphrase.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,10 +23,16 @@ pub struct KeyFile {
     /// PuTTY's format (`.ppk`) rather than OpenSSH's.
     pub putty: bool,
     pub encrypted: bool,
-    /// The type as people know it (`Ed25519`).
+    /// The SSH algorithm name (`ssh-ed25519`).
+    pub algorithm: String,
+    /// The type as people know it, with an RSA key's size (`RSA 3072`).
     pub kind: String,
+    /// An RSA key's size.
+    pub bits: Option<u32>,
     /// `SHA256:…`, as `ssh-keygen -l` shows it.
     pub fingerprint: String,
+    /// The fingerprint's raw SHA-256 digest, for its picture.
+    pub digest: Vec<u8>,
     pub comment: String,
     /// The line for a server's `authorized_keys`.
     pub public_line: String,
@@ -44,16 +51,52 @@ pub fn list_keys(dir: &Path) -> Vec<KeyFile> {
 /// Reads the key file at `path`, or says why it can't.
 pub fn read_key(path: &Path) -> Result<KeyFile, String> {
     let text = read_small(path)?;
-    let (public, format) = public_of(&text, path)?;
+    let (mut public, format) = public_of(&text, path)?;
+    // An encrypted key keeps its comment inside; the `.pub` file has it.
+    public.set_comment(comment(&public, path));
+    let algorithm = public.algorithm().as_str().to_string();
+    let bits = bits(&public);
+    let fingerprint = public.fingerprint(HashAlg::Sha256);
     Ok(KeyFile {
         path: path.to_path_buf(),
         putty: format.putty,
         encrypted: format.encrypted,
-        kind: type_label(public.algorithm().as_str()),
-        fingerprint: public.fingerprint(HashAlg::Sha256).to_string(),
-        comment: comment(&public, path),
+        kind: [type_label(&algorithm), bits.map(|b| b.to_string()).unwrap_or_default()]
+            .join(" ")
+            .trim()
+            .into(),
+        algorithm,
+        bits,
+        digest: fingerprint.as_bytes().to_vec(),
+        fingerprint: fingerprint.to_string(),
+        comment: public.comment().to_string(),
         public_line: public.to_openssh().map_err(|e| e.to_string())?,
     })
+}
+
+/// The size of an RSA key; other types have one size each (DSA is flagged whatever its size).
+fn bits(public: &PublicKey) -> Option<u32> {
+    public.key_data().rsa().map(|rsa| rsa.key_size())
+}
+
+/// Gives the OpenSSH key at `path` the passphrase `new` (none for `None`), opening it with
+/// `old`. The file is replaced in one step and stays readable only by the user.
+pub fn change_passphrase(path: &Path, (old, new): (Option<&str>, Option<&str>)) -> Result<(), String> {
+    let text = read_small(path)?;
+    let key = PrivateKey::from_openssh(text.trim_start()).map_err(
+        |_| "Only keys in OpenSSH\u{2019}s format can change their passphrase; convert this one first",
+    )?;
+    let open = match key.is_encrypted() {
+        true => key.decrypt(old.unwrap_or_default()).map_err(|_| "The current passphrase is wrong")?,
+        false => key,
+    };
+    let text = keygen::protect(open, new)?.to_openssh(LineEnding::LF).map_err(|e| e.to_string())?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let draft = path.with_file_name(format!(".{name}.hostdeck-new"));
+    let _ = fs::remove_file(&draft);
+    keygen::write_new(&draft, text.as_bytes(), 0o600)
+        .and_then(|()| fs::rename(&draft, path))
+        .map_err(|e| format!("Couldn\u{2019}t save the key: {e}"))
 }
 
 /// The key's comment; a key with a passphrase keeps it encrypted, so then the `.pub` file's.

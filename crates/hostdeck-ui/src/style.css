@@ -17,3 +17,91 @@ vte-terminal {
   padding: 18px 24px;
   border-radius: 12px;
 }
+
+/* SSH Keys: the search and filter buttons above the list. */
+.key-list-top {
+  padding: 0 12px 6px;
+}
+
+.key-filters {
+  padding: 0;
+}
+
+.key-filters > flowboxchild {
+  padding: 0;
+}
+
+.key-filter {
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: smaller;
+}
+
+.key-row {
+  padding: 4px 0;
+}
+
+.key-section {
+  padding: 12px 12px 4px;
+  font-size: smaller;
+}
+
+/* A key's type badge: new key types in the accent colour, weak ones in the warning colour. */
+.key-badge {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 8px;
+  font-size: x-small;
+  font-weight: bold;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.key-badge.large {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: small;
+}
+
+.key-badge.modern {
+  color: var(--accent-color);
+}
+
+.key-badge.weak {
+  color: var(--warning-color);
+}
+
+.key-badge.missing {
+  color: var(--error-color);
+}
+
+/* Something worth changing about a key. */
+.key-concern {
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.key-concern.serious {
+  background-color: color-mix(in srgb, var(--warning-color) 14%, transparent);
+}
+
+.key-concern.serious > image {
+  color: var(--warning-color);
+}
+
+.key-concern.tidy {
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.key-public {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.key-art {
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}

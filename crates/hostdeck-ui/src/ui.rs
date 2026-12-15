@@ -25,6 +25,8 @@ pub struct Ui {
     pub state: Rc<RefCell<State>>,
     pub window: adw::ApplicationWindow,
     pub toasts: adw::ToastOverlay,
+    /// Where toasts go while a dialog with its own (SSH Keys) is open.
+    pub dialog_toasts: RefCell<Option<adw::ToastOverlay>>,
     pub tabs: adw::TabView,
     pub split_view: adw::OverlaySplitView,
     pub sidebar: Sidebar,
@@ -82,19 +84,24 @@ impl Ui {
             typing: Typing::default(),
             menus: parts.menus,
             find: parts.find,
+            dialog_toasts: RefCell::default(),
             terminals: RefCell::default(),
             specs: RefCell::default(),
             next_pane: Cell::new(1),
         })
     }
 
-    /// Shows `message` briefly: on the Preferences dialog while it is open, else on the window.
+    /// Shows `message` briefly: on the Preferences dialog or SSH Keys while one is open, else on
+    /// the window.
     pub fn toast(&self, message: &str) {
         let toast = adw::Toast::new(message);
         toast.set_timeout(5);
-        match self.window.visible_dialog().and_downcast::<adw::PreferencesDialog>() {
-            Some(prefs) => prefs.add_toast(toast),
-            None => self.toasts.add_toast(toast),
+        let prefs = self.window.visible_dialog().and_downcast::<adw::PreferencesDialog>();
+        let own = self.dialog_toasts.borrow().clone();
+        match (prefs, own) {
+            (Some(prefs), _) => prefs.add_toast(toast),
+            (None, Some(overlay)) => overlay.add_toast(toast),
+            (None, None) => self.toasts.add_toast(toast),
         }
     }
 
