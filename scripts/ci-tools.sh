@@ -2,7 +2,8 @@
 # Installs what the workflows in .github/workflows need, in their Debian container (as root).
 # Never run it on your own computer: it installs system packages.
 #   scripts/ci-tools.sh build   the C toolchain, GTK, libadwaita, VTE, and Rust
-#   scripts/ci-tools.sh checks  the tools scripts/check.sh uses besides those
+#   scripts/ci-tools.sh checks  the tools scripts/check.sh uses besides those (x86_64 only)
+#   scripts/ci-tools.sh package what scripts/package.sh needs to make .deb and .rpm packages
 # Versions are fixed and downloads are checked against a checksum, so lints don't change under
 # the project: move them on purpose, in step with the ones you use locally.
 set -eu
@@ -32,8 +33,15 @@ packages() {
 build_tools() {
     packages gcc libc6-dev pkg-config curl ca-certificates \
         libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev
-    init="$(download https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init \
-        b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55)"
+    case "$(uname -m)" in
+        x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+        aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+        *)
+            echo "No rustup checksum for $(uname -m)." >&2
+            return 1
+            ;;
+    esac
+    init="$(download "https://static.rust-lang.org/rustup/archive/1.29.3/$(uname -m)-unknown-linux-gnu/rustup-init" "$sum")"
     chmod 755 "$init"
     "$init" -y --no-modify-path --profile minimal --component rustfmt,clippy --default-toolchain "$RUST"
     echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
@@ -62,8 +70,9 @@ check_tools() {
 case "${1:-}" in
     build) build_tools ;;
     checks) check_tools ;;
+    package) packages dpkg-dev rpm python3 ;;
     *)
-        echo "Usage: $0 build|checks" >&2
+        echo "Usage: $0 build|checks|package" >&2
         exit 2
         ;;
 esac
