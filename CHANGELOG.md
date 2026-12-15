@@ -89,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The About window shows Hostdeck's icon instead of a missing-image picture.
 - On a large screen, the contents of dialogs and the sidebar now widen with the bigger window instead of staying at their old width in the middle.
 - Escape closes the command palette.
 - Arrow keys move through a sidebar row's right-click menu.

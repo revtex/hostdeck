@@ -9,7 +9,8 @@ use crate::ui::Ui;
 pub fn show(ui: &std::rc::Rc<Ui>) {
     let about = adw::AboutDialog::builder()
         .application_name(naming::DISPLAY_NAME)
-        .application_icon(naming::COMMAND)
+        // The installed icon is named by the app id, not the command.
+        .application_icon(naming::APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
         .comments("A connection manager for Linux: SSH, RDP, VNC, Telnet, serial and more, in tabs.")
         .website(env!("CARGO_PKG_REPOSITORY"))
