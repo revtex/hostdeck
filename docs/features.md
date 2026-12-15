@@ -10,7 +10,7 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Local shell terminal | both | missing | 2 | VTE spawns the user's shell |
+| Local shell terminal | both | done | 2 | VTE runs the user's shell, or a saved command in a saved folder |
 | SSH terminal | both | missing | 3 | Built-in (`russh`), no `ssh` binary needed |
 | SFTP file browser | both | missing | 4 | Beside the terminal, over the same connection |
 | SCP transfers | MobaXterm | won't do | | SFTP covers it; OpenSSH has deprecated the SCP protocol |
@@ -55,10 +55,10 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Tabs | both | missing | 2 | |
-| Split panes | both | missing | 2 | |
-| Detach a tab into its own window | MobaXterm | missing | 2 | |
-| Colour themes, fonts, scrollback search, clickable links | both | missing | 2 | |
+| Tabs | both | done | 2 | |
+| Split panes | both | done | 2 | Right and down, nested; a split starts the same connection again |
+| Detach a tab into its own window | MobaXterm | partial | 2 | Built (drag a tab out of the window); not yet tested on screen |
+| Colour themes, fonts, scrollback search, clickable links | both | partial | 2 | Colours follow the app style, font and scrollback are set in Preferences; scrollback search and clickable links are still missing |
 | Keyword highlighting rules | MobaXterm | missing | 8 | |
 | Session log to file | both | missing | 8 | Opt-in; known secrets masked |
 | Quake-style drop-down window | Tabby | missing | later | |
@@ -67,15 +67,15 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| Folder tree in a sidebar | both | missing | 2 | |
-| Settings inherited from the folder | Royal TS | missing | 2 | |
-| Instant search, favourites, recently used | new | missing | 2 | |
-| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | missing | 2 | |
+| Folder tree in a sidebar | both | done | 2 | Nested folders; add, edit, move, duplicate and delete from the right-click menu |
+| Settings inherited from the folder | Royal TS | done | 2 | Host, port, user, key, jump host, command and working folder |
+| Instant search, favourites, recently used | new | partial | 2 | Search is done (name, address, protocol, folder, tags); favourites are stored but not shown; recently used is missing |
+| Quick-connect bar (`user@host:port`, `serial:/dev/ttyUSB0`) | new | done | 2 | Parses every protocol; only `local` opens until the others land |
 | Templates for new connections | Ásbrú | missing | 8 | |
 | Command palette | new | missing | 8 | |
-| Import `~/.ssh/config` | new | missing | 2 | |
+| Import `~/.ssh/config` | new | partial | 2 | Plain `Host` entries into an "SSH config" folder; `Include` and `Match` are skipped and reported |
 | Import from Ásbrú, MobaXterm, Remmina, PuTTY | new | missing | 8 | |
-| Export and import per folder | MobaXterm | missing | 2 | The store is readable TOML files |
+| Export and import per folder | MobaXterm | partial | 2 | Each folder is a directory of readable TOML files that can be copied; no export command yet |
 | Shared connection folders | MobaXterm | missing | 8 | A git repo or synced folder of TOML files; no cloud service |
 | Wake-on-LAN before connecting | Ásbrú | missing | 8 | |
 
@@ -101,8 +101,8 @@ Status: done, partial (say what is missing), missing, or won't do (say why). The
 
 | Feature | From | Status | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| GTK4 / libadwaita, light and dark | new | missing | 2 | |
-| Legion palette when it is installed | new | missing | 2 | Through CSS variables |
+| GTK4 / libadwaita, light and dark | new | done | 2 | Follow the desktop, light or dark, in Preferences |
+| Legion palette when it is installed | new | done | 2 | Through libadwaita CSS variables |
 | Keyboard-first, screen-reader labels | new | missing | 9 | |
 | Tray icon | Ásbrú | missing | later | |
 

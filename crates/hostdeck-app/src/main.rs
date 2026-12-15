@@ -21,7 +21,5 @@ fn main() -> ExitCode {
 }
 
 fn run() -> ExitCode {
-    let naming = (hostdeck_core::naming::DISPLAY_NAME, hostdeck_core::naming::app_id());
-    println!("{} ({})", naming.0, naming.1);
-    ExitCode::SUCCESS
+    hostdeck_ui::run()
 }

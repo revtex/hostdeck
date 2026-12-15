@@ -1,0 +1,17 @@
+[package]
+name = "hostdeck-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hostdeck-core.workspace = true
+hostdeck-store.workspace = true
+hostdeck-import.workspace = true
+adw.workspace = true
+gtk.workspace = true
+vte.workspace = true
+
+[lints]
+workspace = true

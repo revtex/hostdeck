@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 hostdeck-core.workspace = true
+hostdeck-ui.workspace = true
 
 [lints]
 workspace = true

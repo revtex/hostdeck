@@ -1,0 +1,131 @@
+//! The connection dialog: name, protocol, folder, tags, and the settings form.
+
+use std::rc::Rc;
+
+use adw::prelude::*;
+
+use hostdeck_core::model::{Connection, Protocol};
+use hostdeck_core::tree::FolderPath;
+
+use crate::form::{self, SettingsForm};
+use crate::items::folder_label;
+use crate::ui::Ui;
+
+/// Which connection the dialog edits.
+pub enum Target {
+    /// A new one, to go in this folder.
+    New(FolderPath),
+    /// The saved one with this id.
+    Existing(String),
+}
+
+struct Fields {
+    base: Connection,
+    name: adw::EntryRow,
+    protocol: adw::ComboRow,
+    folder: adw::ComboRow,
+    folders: Vec<FolderPath>,
+    tags: adw::EntryRow,
+    form: SettingsForm,
+}
+
+pub fn edit(ui: &Rc<Ui>, target: Target) {
+    let Some((base, folder)) = starting_point(ui, &target) else { return };
+    let title = if base.id.is_empty() { "New Connection" } else { "Edit Connection" };
+    let fields = Rc::new(fields(ui, base, &folder));
+    let page = adw::PreferencesPage::new();
+    page.add(&general_group(&fields));
+    for group in fields.form.groups("Leave a row empty to use the folder's setting.") {
+        page.add(&group);
+    }
+    let weak = Rc::downgrade(ui);
+    let f = fields.clone();
+    let dialog = form::dialog(title, &page, move || weak.upgrade().map_or(Ok(()), |ui| save(&ui, &f)));
+    dialog.present(Some(&ui.window));
+    fields.name.grab_focus();
+}
+
+fn starting_point(ui: &Ui, target: &Target) -> Option<(Connection, FolderPath)> {
+    match target {
+        Target::New(folder) => Some((Connection::new("", Protocol::Local), folder.clone())),
+        Target::Existing(id) => ui.state.borrow().tree.find(id).map(|(path, c)| (c.clone(), path)),
+    }
+}
+
+fn fields(ui: &Ui, base: Connection, folder: &FolderPath) -> Fields {
+    let folders = ui.state.borrow().tree.folder_paths();
+    let folder_names: Vec<String> = folders.iter().map(|p| folder_label(p)).collect();
+    let folder_row = combo("Folder", &folder_names.iter().map(String::as_str).collect::<Vec<_>>());
+    folder_row.set_selected(folders.iter().position(|p| p == folder).unwrap_or(0) as u32);
+    let protocol = combo("Protocol", &Protocol::ALL.map(Protocol::label));
+    protocol.set_selected(base.protocol.index() as u32);
+    Fields {
+        name: form::entry("Name", Some(&base.name)),
+        tags: form::entry("Tags (comma-separated)", Some(&base.tags.join(", "))),
+        form: SettingsForm::new(&base.settings),
+        protocol,
+        folder: folder_row,
+        folders,
+        base,
+    }
+}
+
+fn combo(title: &str, labels: &[&str]) -> adw::ComboRow {
+    adw::ComboRow::builder().title(title).model(&gtk::StringList::new(labels)).build()
+}
+
+fn general_group(fields: &Fields) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    group.add(&fields.name);
+    group.add(&fields.protocol);
+    group.add(&fields.folder);
+    group.add(&fields.tags);
+    group
+}
+
+/// The connection as typed, and the folder it goes in.
+fn read(fields: &Fields) -> Result<(FolderPath, Connection), String> {
+    let mut connection = fields.base.clone();
+    connection.name = fields.name.text().trim().to_string();
+    connection.protocol = Protocol::ALL.get(fields.protocol.selected() as usize).copied().unwrap_or_default();
+    connection.tags = split_tags(&fields.tags.text());
+    connection.settings = fields.form.read()?;
+    let folder = fields.folders.get(fields.folder.selected() as usize).cloned().unwrap_or_default();
+    Ok((folder, connection))
+}
+
+fn save(ui: &Rc<Ui>, fields: &Fields) -> Result<(), String> {
+    let (folder, connection) = read(fields)?;
+    let mut state = ui.state.borrow_mut();
+    let result = if connection.id.is_empty() {
+        state.tree.add_connection(&folder, connection)
+    } else {
+        state.tree.put_connection(&folder, connection)
+    };
+    drop(state);
+    result.map_err(|e| e.to_string())?;
+    ui.tree_changed();
+    Ok(())
+}
+
+/// Tags from comma-separated text: trimmed, no empties, no repeats.
+pub fn split_tags(text: &str) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for tag in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        if !tags.iter().any(|t| t == tag) {
+            tags.push(tag.to_string());
+        }
+    }
+    tags
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_are_trimmed_and_unique() {
+        assert_eq!(split_tags(" prod, web ,,prod"), ["prod", "web"]);
+        assert!(split_tags("  ").is_empty());
+    }
+}

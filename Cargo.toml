@@ -10,6 +10,14 @@ repository = "https://github.com/revtex/hostdeck"
 
 [workspace.dependencies]
 hostdeck-core = { path = "crates/hostdeck-core" }
+hostdeck-import = { path = "crates/hostdeck-import" }
+hostdeck-store = { path = "crates/hostdeck-store" }
+hostdeck-ui = { path = "crates/hostdeck-ui" }
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+vte = { package = "vte4", version = "0.10" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

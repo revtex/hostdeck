@@ -101,7 +101,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - Test runs set `HOSTDECK_CONFIG_DIR=<absolute scratch dir>` (relative or empty counts as unset; one function checks it). Settings, cache and default output live in that dir, the run has its own app id (`io.github.revtex.Hostdeck.Test`), and nothing on the user's system is changed.
 - Linux desktop app: `install.sh` installs for the current user without sudo (binary in `~/.local/bin`, menu entry with the full `Exec=` path written then renamed into place, icon in hicolor) and never stops a running copy. Icons are our own, in `data/icons/`.
 - Checks: `desktop-file-validate` on the menu entry in `data/` (freedesktop.org Desktop Entry spec), and every icon in `data/icons/` must be well-formed SVG.
-- Rust Cargo workspace: library crates (everything except `hostdeck-app`) do not depend on the GUI toolkit; `hostdeck-app` is the binary and stays thin. Every name lives in `crates/hostdeck-core/src/naming.rs`.
+- Rust Cargo workspace: only `hostdeck-ui` depends on the GUI toolkit (GTK4, libadwaita, VTE); the other library crates have no UI code. `hostdeck-app` is the binary and stays thin. Every name lives in `crates/hostdeck-core/src/naming.rs`.
 - Shell scripts are glue (install, entry points, checks), POSIX `sh` unless a script needs bash. shfmt formats them (`shfmt -i 4 -ci -w FILE`) and ShellCheck lints them (settings in `.shellcheckrc`); a sourced file with no shebang starts with `# shellcheck shell=sh`. Logic that needs tests belongs in the project's main language.
 - CI is a Gitea Actions workflow, `.gitea/workflows/checks.yml`, that runs `scripts/check.sh` on every push to main and every pull request. Each part's tools are installed in its own steps, at fixed versions (downloads checked against a checksum; tools from PyPI installed with every dependency pinned and hash-checked from `.gitea/requirements/`), and actions are pinned to a commit. The job only reads the repository. actionlint and zizmor check the workflow.
 
@@ -109,7 +109,10 @@ When the user requests a durable behavior change, record it here or in the relev
 
 | Path | What it covers |
 | --- | --- |
-| [crates/hostdeck-app/AGENTS.md](crates/hostdeck-app/AGENTS.md) | The `hostdeck` binary: command line, UI and desktop integration. It stays thin and calls the library crates for logic. |
-| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, and (as the project grows) types, geometry, settings and state. No GUI toolkit, no external programs. |
+| [crates/hostdeck-app/AGENTS.md](crates/hostdeck-app/AGENTS.md) | The `hostdeck` binary: command line and desktop integration. It stays thin and starts the UI from `hostdeck-ui`. |
+| [crates/hostdeck-core/AGENTS.md](crates/hostdeck-core/AGENTS.md) | The pure logic every other crate shares: names, folders, test-run detection, the connection model and tree, search, quick connect, app settings, terminal colours. No GUI toolkit, no external programs. |
+| [crates/hostdeck-import/AGENTS.md](crates/hostdeck-import/AGENTS.md) | Parsers from other tools' files (`~/.ssh/config`) into connections. |
+| [crates/hostdeck-store/AGENTS.md](crates/hostdeck-store/AGENTS.md) | The TOML files on disk: connection tree, app settings, ids. |
+| [crates/hostdeck-ui/AGENTS.md](crates/hostdeck-ui/AGENTS.md) | The GTK4/libadwaita window: sidebar, tabs and splits, terminals, dialogs, theming. |
 
 Other docs: [README.md](README.md) (use and install), [docs/architecture.md](docs/architecture.md) (how the parts fit), [docs/features.md](docs/features.md) (feature checklist), [docs/roadmap.md](docs/roadmap.md) (milestones and test servers), [docs/STANDARD.md](docs/STANDARD.md) (the base standard).

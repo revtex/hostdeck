@@ -40,7 +40,8 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     absolute(std::env::var_os(var)).unwrap_or_else(|| home().join(fallback))
 }
 
-fn home() -> PathBuf {
+/// The home folder (`/tmp` if `HOME` is unset or relative).
+pub fn home() -> PathBuf {
     absolute(std::env::var_os("HOME")).unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 

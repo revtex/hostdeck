@@ -1,0 +1,13 @@
+/* Hostdeck's own styles. Only libadwaita's colour variables are used, never fixed colours, so
+   the desktop's theme (Legion, or libadwaita's light and dark styles) decides every colour. */
+
+/* Terminals draw no background of their own; this paints it, in the theme's view colour. */
+vte-terminal {
+  background-color: var(--view-bg-color);
+  color: var(--view-fg-color);
+  padding: 4px 8px;
+}
+
+.pane-root paned > separator {
+  background-color: var(--headerbar-shade-color);
+}

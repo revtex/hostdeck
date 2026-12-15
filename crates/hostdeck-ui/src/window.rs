@@ -1,0 +1,155 @@
+//! Builds the main window from its parts and wires them together.
+//!
+//! ```text
+//! ┌ sidebar ──────────┬ header: ☰  [quick connect]  ⊞ ⊟ ⋮ ┐
+//! │ Connections   +   │ tab bar                           │
+//! │ [search]          │ tabs (terminals in split panes)   │
+//! │ folder tree       │                                   │
+//! └───────────────────┴───────────────────────────────────┘
+//! ```
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::gio;
+
+use hostdeck_core::naming;
+
+use crate::sidebar::Sidebar;
+use crate::state::Loaded;
+use crate::tabs::TabArea;
+use crate::ui::{Parts, Ui};
+
+/// A header-bar button: icon, tooltip, action.
+struct HeaderButton {
+    icon: &'static str,
+    tooltip: &'static str,
+    action: &'static str,
+}
+
+const START_BUTTONS: [HeaderButton; 2] = [
+    HeaderButton {
+        icon: "sidebar-show-symbolic",
+        tooltip: "Show or Hide the Sidebar (F9)",
+        action: "win.toggle-sidebar",
+    },
+    HeaderButton {
+        icon: "tab-new-symbolic",
+        tooltip: "New Local Terminal (Ctrl+Shift+T)",
+        action: "win.new-local",
+    },
+];
+
+const SPLIT_BUTTON: HeaderButton = HeaderButton {
+    icon: "view-dual-symbolic",
+    tooltip: "Split Right (Ctrl+Alt+R)",
+    action: "win.split-right",
+};
+
+/// Creates the main window, shows it, and reports anything that couldn't be loaded.
+pub fn build(app: &adw::Application, loaded: Loaded) -> Rc<Ui> {
+    let ui = Ui::new(parts(app), Rc::new(RefCell::new(loaded.state)));
+    Sidebar::connect(&ui);
+    crate::actions::install(&ui);
+    crate::tabs::allow_detach(&ui, &ui.tabs);
+    connect_quick(&ui);
+    follow_style(&ui);
+    crate::prefs::apply(&ui, &ui.state.borrow().settings.clone());
+    ui.sidebar.refresh(&ui);
+    report(&ui, &loaded.problems);
+    ui.window.present();
+    ui
+}
+
+fn parts(app: &adw::Application) -> Parts {
+    let tabs = adw::TabView::new();
+    let sidebar = Sidebar::build();
+    let quick = gtk::Entry::builder()
+        .placeholder_text("Quick connect: user@host, rdp://desktop, serial:/dev/ttyUSB0, local")
+        .primary_icon_name("network-transmit-receive-symbolic")
+        .width_chars(48)
+        .build();
+    let area = TabArea::new(&tabs);
+    let split_view =
+        adw::OverlaySplitView::builder().sidebar(&sidebar.widget).content(&content(&quick, &area)).build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&split_view));
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title(naming::DISPLAY_NAME)
+        .default_width(1200)
+        .default_height(760)
+        .content(&toasts)
+        .build();
+    Parts { app: app.clone(), window, toasts, tabs, split_view, sidebar, quick }
+}
+
+fn content(quick: &gtk::Entry, area: &TabArea) -> adw::ToolbarView {
+    let header = adw::HeaderBar::builder().title_widget(quick).build();
+    START_BUTTONS.iter().for_each(|b| header.pack_start(&icon_button(b)));
+    header.pack_end(&main_menu());
+    header.pack_end(&icon_button(&SPLIT_BUTTON));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.add_top_bar(&area.bar);
+    view.set_content(Some(&area.stack));
+    view
+}
+
+fn icon_button(button: &HeaderButton) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(button.icon)
+        .tooltip_text(button.tooltip)
+        .action_name(button.action)
+        .build()
+}
+
+fn main_menu() -> gtk::MenuButton {
+    let panes = gio::Menu::new();
+    panes.append(Some("Split Right"), Some("win.split-right"));
+    panes.append(Some("Split Down"), Some("win.split-down"));
+    panes.append(Some("Close Pane"), Some("win.close-pane"));
+    let app = gio::Menu::new();
+    app.append(Some("Import SSH Config"), Some("win.import-ssh"));
+    app.append(Some("Preferences"), Some("win.preferences"));
+    app.append(Some("About Hostdeck"), Some("win.about"));
+    let menu = gio::Menu::new();
+    menu.append_section(None, &panes);
+    menu.append_section(None, &app);
+    gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&menu)
+        .tooltip_text("Main Menu")
+        .primary(true)
+        .build()
+}
+
+fn connect_quick(ui: &Rc<Ui>) {
+    let weak = Rc::downgrade(ui);
+    ui.quick.connect_activate(move |_| {
+        weak.upgrade().inspect(crate::commands::quick_connect);
+    });
+}
+
+/// Re-colours every terminal when the window switches between light and dark.
+fn follow_style(ui: &Rc<Ui>) {
+    let weak = Rc::downgrade(ui);
+    adw::StyleManager::default().connect_dark_notify(move |_| {
+        if let Some(ui) = weak.upgrade() {
+            ui.open_terminals().iter().for_each(crate::terminal::apply_colours);
+        }
+    });
+}
+
+fn report(ui: &Ui, problems: &[String]) {
+    for problem in problems {
+        eprintln!("{}: {problem}", naming::COMMAND);
+    }
+    if !problems.is_empty() {
+        ui.toast(&format!(
+            "{} file(s) couldn't be read and were skipped; details are in the terminal output.",
+            problems.len()
+        ));
+    }
+}

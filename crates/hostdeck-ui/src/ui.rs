@@ -1,0 +1,134 @@
+//! The window's shared context: its main widgets, the state, and the open terminals. Every part
+//! of the window holds an `Rc<Ui>` and calls these methods.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gtk::glib;
+use gtk::prelude::*;
+use vte::prelude::*;
+
+use crate::sidebar::Sidebar;
+use crate::state::{Spec, State};
+use crate::terminal;
+
+pub struct Ui {
+    pub app: adw::Application,
+    pub state: Rc<RefCell<State>>,
+    pub window: adw::ApplicationWindow,
+    pub toasts: adw::ToastOverlay,
+    pub tabs: adw::TabView,
+    pub split_view: adw::OverlaySplitView,
+    pub sidebar: Sidebar,
+    pub quick: gtk::Entry,
+    /// Every terminal opened, so settings and colour changes reach them all.
+    terminals: RefCell<Vec<glib::WeakRef<vte::Terminal>>>,
+    /// What each terminal runs, by its widget name, so a split can run it again.
+    specs: RefCell<HashMap<String, Spec>>,
+    next_pane: Cell<u64>,
+}
+
+/// The widgets `Ui` is made from, built before the context exists.
+pub struct Parts {
+    pub app: adw::Application,
+    pub window: adw::ApplicationWindow,
+    pub toasts: adw::ToastOverlay,
+    pub tabs: adw::TabView,
+    pub split_view: adw::OverlaySplitView,
+    pub sidebar: Sidebar,
+    pub quick: gtk::Entry,
+}
+
+impl Ui {
+    pub fn new(parts: Parts, state: Rc<RefCell<State>>) -> Rc<Ui> {
+        Rc::new(Ui {
+            app: parts.app,
+            state,
+            window: parts.window,
+            toasts: parts.toasts,
+            tabs: parts.tabs,
+            split_view: parts.split_view,
+            sidebar: parts.sidebar,
+            quick: parts.quick,
+            terminals: RefCell::default(),
+            specs: RefCell::default(),
+            next_pane: Cell::new(1),
+        })
+    }
+
+    /// A short message at the bottom of the window.
+    pub fn toast(&self, message: &str) {
+        let toast = adw::Toast::new(message);
+        toast.set_timeout(5);
+        self.toasts.add_toast(toast);
+    }
+
+    /// Saves the tree and redraws the sidebar; a failure is shown.
+    pub fn tree_changed(self: &Rc<Self>) {
+        if let Err(e) = self.state.borrow_mut().save_tree() {
+            self.toast(&format!("Couldn't save: {e}"));
+        }
+        self.sidebar.refresh(self);
+    }
+
+    /// A terminal for `spec`, remembered so it can be split and restyled later.
+    pub fn new_pane(self: &Rc<Self>, spec: &Spec) -> vte::Terminal {
+        let terminal = terminal::new_terminal(&self.state.borrow().settings);
+        let name = format!("pane-{}", self.next_pane.get());
+        self.next_pane.set(self.next_pane.get() + 1);
+        terminal.set_widget_name(&name);
+        self.specs.borrow_mut().insert(name, spec.clone());
+        self.terminals.borrow_mut().retain(|w| w.upgrade().is_some());
+        self.terminals.borrow_mut().push(terminal.downgrade());
+        self.connect_pane(&terminal);
+        terminal
+    }
+
+    fn connect_pane(self: &Rc<Self>, terminal: &vte::Terminal) {
+        let ui = Rc::downgrade(self);
+        terminal.connect_child_exited(move |t, _| {
+            ui.upgrade().inspect(|ui| ui.close_pane(t));
+        });
+        let ui = Rc::downgrade(self);
+        terminal.connect_selection_changed(move |t| {
+            ui.upgrade().inspect(|ui| ui.selection_changed(t));
+        });
+    }
+
+    fn selection_changed(&self, terminal: &vte::Terminal) {
+        if self.state.borrow().settings.copy_on_select && terminal.has_selection() {
+            terminal::copy(terminal);
+        }
+    }
+
+    /// What a pane runs.
+    pub fn spec_of(&self, terminal: &vte::Terminal) -> Option<Spec> {
+        self.specs.borrow().get(terminal.widget_name().as_str()).cloned()
+    }
+
+    /// Closes a pane, and its tab if it was the last one there.
+    pub fn close_pane(&self, terminal: &vte::Terminal) {
+        self.specs.borrow_mut().remove(terminal.widget_name().as_str());
+        let tab_view = terminal.ancestor(adw::TabView::static_type()).and_downcast::<adw::TabView>();
+        let page = tab_view.as_ref().and_then(|view| page_of(view, terminal.upcast_ref()));
+        if crate::panes::remove(terminal.upcast_ref())
+            && let (Some(view), Some(page)) = (tab_view, page)
+        {
+            view.close_page(&page);
+        }
+    }
+
+    /// Every terminal still open, in any window.
+    pub fn open_terminals(&self) -> Vec<vte::Terminal> {
+        self.terminals.borrow().iter().filter_map(glib::WeakRef::upgrade).collect()
+    }
+}
+
+/// The tab page that holds `widget`.
+pub fn page_of(view: &adw::TabView, widget: &gtk::Widget) -> Option<adw::TabPage> {
+    let pages = view.pages();
+    (0..pages.n_items())
+        .filter_map(|i| pages.item(i).and_downcast::<adw::TabPage>())
+        .find(|page| widget.is_ancestor(&page.child()))
+}

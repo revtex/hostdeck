@@ -1,0 +1,84 @@
+//! Store tests against scratch folders under the system's temporary directory.
+
+use super::*;
+use hostdeck_core::app_settings::Style;
+use hostdeck_core::model::{Connection, Protocol};
+use std::fs;
+
+/// A fresh, empty scratch folder for one test.
+fn scratch(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("hostdeck-store-{}-{test}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn sample() -> Tree {
+    let mut tree = Tree::default();
+    tree.add_folder(&[], "Prod").unwrap();
+    tree.add_connection(&["Prod".to_string()], Connection::new("web-1", Protocol::Ssh)).unwrap();
+    tree.add_connection(&[], Connection::new("Local", Protocol::Local)).unwrap();
+    tree
+}
+
+#[test]
+fn tree_round_trips_and_gets_ids() {
+    let dir = scratch("round-trip");
+    let store = Store::at(dir.clone());
+    let mut tree = sample();
+    store.save_tree(&mut tree).unwrap();
+    assert!(tree.connections().iter().all(|(_, c)| c.id.len() == 32));
+    let loaded = store.load_tree();
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    assert_eq!(loaded.tree, tree);
+    assert!(dir.join("connections/prod/_folder.toml").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn saving_removes_what_the_tree_dropped_but_not_other_files() {
+    let dir = scratch("stale");
+    let store = Store::at(dir.clone());
+    let mut tree = sample();
+    store.save_tree(&mut tree).unwrap();
+    fs::create_dir_all(dir.join("connections/.git")).unwrap();
+    fs::write(dir.join("connections/README.md"), "mine").unwrap();
+    tree.remove_folder(&["Prod".to_string()]).unwrap();
+    store.save_tree(&mut tree).unwrap();
+    assert!(!dir.join("connections/prod").exists());
+    assert!(dir.join("connections/.git").exists());
+    assert!(dir.join("connections/README.md").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn bad_files_are_skipped_and_reported() {
+    let dir = scratch("bad");
+    fs::create_dir_all(dir.join("connections")).unwrap();
+    fs::write(dir.join("connections/broken.toml"), "name = ").unwrap();
+    fs::write(dir.join("connections/ok.toml"), "name = \"ok\"\nprotocol = \"ssh\"\n").unwrap();
+    let loaded = Store::at(dir.clone()).load_tree();
+    assert_eq!(loaded.problems.len(), 1);
+    assert_eq!(loaded.tree.connections().len(), 1);
+    assert_eq!(loaded.tree.connections()[0].1.id.len(), 32);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn missing_folder_is_an_empty_tree() {
+    let loaded = Store::at(PathBuf::from("/nonexistent/hostdeck")).load_tree();
+    assert_eq!((loaded.tree, loaded.problems.len()), (Tree::default(), 0));
+}
+
+#[test]
+fn settings_round_trip_and_default() {
+    let dir = scratch("settings");
+    let store = Store::at(dir.clone());
+    assert_eq!(store.load_settings(), (AppSettings::default(), None));
+    let settings = AppSettings { style: Style::Dark, scrollback: 500, ..AppSettings::default() };
+    store.save_settings(&settings).unwrap();
+    assert_eq!(store.load_settings(), (settings, None));
+    fs::write(dir.join("settings.toml"), "colour = 1").unwrap();
+    assert!(store.load_settings().1.is_some());
+    fs::remove_dir_all(dir).unwrap();
+}

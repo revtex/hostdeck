@@ -1,3 +1,10 @@
-//! Hostdeck core: the pure logic every other crate shares. No GUI toolkit, fully unit tested.
+//! Hostdeck core: the pure logic every other crate shares. No GUI toolkit, no I/O, fully unit
+//! tested.
 
+pub mod app_settings;
+pub mod colours;
+pub mod model;
 pub mod naming;
+pub mod quick;
+pub mod search;
+pub mod tree;
