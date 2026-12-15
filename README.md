@@ -16,13 +16,15 @@ From a checkout, for the current user, with no admin rights:
 
 It builds a release binary, installs it to `~/.local/bin/hostdeck`, and adds Hostdeck to the application menu (under Internet, or Network). Run it again to update; a copy that is running keeps running until you quit it. `./install.sh --uninstall` removes the program, the menu entry and the icon, and leaves your settings and connections. Building needs Rust (stable) and the development packages for GTK 4.18 or newer, libadwaita 1.7 or newer and VTE 0.70 or newer for GTK4 (on Arch and CachyOS: `gtk4 libadwaita vte4`).
 
-Releases appear on the [releases page](https://github.com/revtex/hostdeck/releases) (none yet), as a program built for 64-bit PCs. It runs on distributions at least as new as Debian 13, with GTK4, libadwaita and VTE for GTK4 installed. It unpacks into `~/.local`, with no building:
+Releases appear on the [releases page](https://github.com/revtex/hostdeck/releases) (none yet), ready built for 64-bit PCs (`x86_64`, `amd64`) and 64-bit ARM (`aarch64`, `arm64`). They need Debian 13, Ubuntu 26.04, Fedora 44 or anything newer. In the folder you downloaded to:
 
-```sh
-tar -xzf hostdeck-*-x86_64-linux.tar.gz --strip-components=1 -C ~/.local
-```
+| System | Install |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt install ./hostdeck_*.deb` |
+| Fedora | `sudo dnf install ./hostdeck-*.rpm` |
+| Others | `tar -xzf hostdeck-*-linux.tar.gz --strip-components=1 -C ~/.local` |
 
-If Hostdeck doesn't show in the menu afterwards, `~/.local/bin` isn't in your `PATH`. `gh attestation verify FILE --repo revtex/hostdeck` proves that an archive was built from this repository.
+The packages install the libraries they need; with the archive, install GTK4, libadwaita and VTE for GTK4 yourself. If Hostdeck doesn't show in the menu after unpacking the archive, `~/.local/bin` isn't in your `PATH`. `gh attestation verify FILE --repo revtex/hostdeck` proves that a file was built from this repository.
 
 ## Use
 
